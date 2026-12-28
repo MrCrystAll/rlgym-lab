@@ -1,0 +1,46 @@
+# rlgym-lab
+
+A Tauri + Angular desktop app for understanding RLGym agents, built from pip-installable plugins. The Python server runs in the user's own interpreter. Sandbox and replay tools come first; live attach to RLGym-Learn training comes last. Built for the RLGym community.
+
+## Read first
+
+- `docs/index.md`: what the project is
+- `docs/roadmap.md`: phases and the Phase 0 checklist
+- `docs/adr/`: every architecture decision (001 to 016 and 018 Decided, 017 Parked)
+- `docs/specs/`: the v0 contracts (trajectory schema, observers, controller API, capabilities, plugin manifest, protocol, state codec, env config, data formats)
+
+The specs are the source of truth for formats and APIs. If code and a spec disagree, ask before changing either.
+
+## Current state
+
+**Phase 0 (Foundations).** Design work is done, and so are the four **spikes**, small throwaway experiments that tested the assumptions the ADRs rest on. Every tested decision holds. Read a spike's README before building the real version: its findings list the traps.
+
+1. **Discovery without importing** (ADR 007): done, Windows and Linux.
+2. **Step size and speed over ZMQ** (ADRs 004, 011): done, Windows and Linux.
+3. **Native Federation from an installed wheel** (ADR 006): done, Windows and Linux.
+4. **Tauri and the Python server** (ADRs 003, 016): done, Windows and Linux, **except** self-update between two signed test releases on GitHub Releases (it works from a local server). Postponed by the maintainer; it fits well once CI exists.
+
+`spikes/linux/` has the Docker image that runs them on Linux.
+
+Next: monorepo skeleton, CI, docs site, claiming `rlgym-lab` 0.0.1 on PyPI (see the roadmap).
+
+## Rules
+
+- **Spike code lives in `spikes/<n>-<name>/`** and is never imported by real packages. Each spike gets a `README.md` with how to run it and its results.
+- **Results go back into the ADR** as a short note at the end: `Validated by spike (YYYY-MM): …`, or a clear description of what failed and the proposed fallback.
+- **Don't change a Decided ADR or a spec without asking.** If a spike shows a decision doesn't hold, stop and explain, with the fallback the ADR lists.
+- Don't commit or push unless asked.
+
+## Conventions
+
+- Development happens on **Windows**; also support Linux. No macOS for now. Python >= 3.10.
+- Python: uv workspace, ruff, pyright, pytest. Sphinx-style docstrings (`:param:`, `:type:`, `:return:`).
+- Frontend: Angular (Native Federation), pnpm, ESLint, Prettier. The maintainer knows Angular well and Tauri less, so explain Tauri / Rust specifics when they come up.
+- Names: the core distribution is `rlgym-lab`; plugins are `rlgym-lab-<name>`; the built-in channels are `rlgym-lab-channels`; Python namespace `rlgym_lab.*`. Plugin ids may not start with `core.`.
+
+## Related projects of the maintainer
+
+- `D:\PyCharmProjects\Debugger`: the earlier `rlgym-debugger` (Interceptor, human player, multi-agent helpers). Superseded; has known bugs in `MultiAgentComponent` and `MultiAgentsActionParser`.
+- `D:\PyCharmProjects\RLGym-Learn-GUI`: earlier Electron + FastAPI GUI for RLGym-Learn. Reuse ideas: the venv manager (interpreter picker), the OpenAPI-generated TypeScript client, the checkpoint layout (PPO loader fixture). Ignore `RLGym-Learn-GUI-v2`.
+- `D:\PyCharmProjects\Void_Projects_Tests`: test projects produced by RLGym-Learn-GUI, including real PPO checkpoints.
+- https://github.com/cryystall-void-python/Void-Logging: the reward-components format (`shared_info["Rewards"]`) the schema adopts. Its `api/` depends only on rlgym.
