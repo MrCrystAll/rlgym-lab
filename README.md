@@ -21,12 +21,13 @@ You need [uv](https://docs.astral.sh/uv/), Node 24, pnpm 12 and Rust, plus [Taur
 
 For Linux, the dev container has everything. Open the folder in an editor that supports dev containers, or run `docker compose run --rm dev bash`. It keeps its own Python environment and Node packages, separate from yours.
 
-| Command                                                                      | Does                                                  |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `uv sync` and `pnpm install`                                                 | Install everything                                    |
-| `pnpm start`                                                                 | Open the app, reloading on changes                    |
-| `pnpm package`                                                               | Build the installer (Windows) or the AppImage (Linux) |
-| `pnpm lint`, `pnpm format`, `pnpm test`                                      | Check the frontend                                    |
-| `uv run ruff check`, `uv run ruff format`, `uv run pyright`, `uv run pytest` | Check the Python packages                             |
+| Command                                                                      | Does                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `uv sync` and `pnpm install`                                                 | Install everything                                                                                            |
+| `pnpm start`                                                                 | Open the app, reloading on changes                                                                            |
+| `pnpm package`                                                               | Build the installer (Windows) or the AppImage (Linux)                                                         |
+| `pnpm check:app`                                                             | Open the packaged app and check that its page and styles show. In the container: `xvfb-run -a pnpm check:app` |
+| `pnpm lint`, `pnpm format`, `pnpm test`                                      | Check the frontend                                                                                            |
+| `uv run ruff check`, `uv run ruff format`, `uv run pyright`, `uv run pytest` | Check the Python packages                                                                                     |
 
 In the container, set `APPIMAGE_EXTRACT_AND_RUN=1` before `pnpm package`.

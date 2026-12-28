@@ -1,13 +1,15 @@
 # The Linux dev environment: Python, Node, Rust and what Tauri needs.
 FROM rust:1-slim-trixie AS rust
+RUN rustup component add clippy rustfmt
 FROM ghcr.io/astral-sh/uv:0.13 AS uv
 
 FROM node:24-trixie-slim
 # WebKitGTK is the webview Tauri uses on Linux; xvfb is a virtual screen, to run the app without a
-# desktop; the last line is for building AppImages.
+# desktop; webkit2gtk-driver lets desktop/check-app.mjs look inside it; the last line is for
+# building AppImages.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl dbus-x11 file git libayatana-appindicator3-dev librsvg2-dev \
-      libssl-dev libwebkit2gtk-4.1-dev libxdo-dev openssh-client pkg-config procps xauth xvfb \
+      libssl-dev libwebkit2gtk-4.1-dev libxdo-dev openssh-client pkg-config procps webkit2gtk-driver xauth xvfb \
       desktop-file-utils fuse3 patchelf xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /uvx /usr/local/bin/
