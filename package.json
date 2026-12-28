@@ -1,5 +1,6 @@
 {
   "name": "rlgym-lab-workspace",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.31.0",

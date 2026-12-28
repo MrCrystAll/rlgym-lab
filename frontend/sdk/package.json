@@ -1,6 +1,7 @@
 {
   "name": "@rlgym-lab/sdk",
   "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
   "description": "What module UIs use to talk to rlgym-lab.",
   "type": "module",
   "exports": {

@@ -31,3 +31,7 @@ For Linux, the dev container has everything. Open the folder in an editor that s
 | `uv run ruff check`, `uv run ruff format`, `uv run pyright`, `uv run pytest` | Check the Python packages                                                                                     |
 
 In the container, set `APPIMAGE_EXTRACT_AND_RUN=1` before `pnpm package`.
+
+## License
+
+[GNU General Public License](LICENSE), version 3 or any later version (`GPL-3.0-or-later`).
