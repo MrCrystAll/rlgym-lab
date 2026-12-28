@@ -1,0 +1,70 @@
+# Protocol v0: messages between env, server and UI
+
+Transport decided in [ADR 004](../adr/004-env-server-transport.md) and [ADR 005](../adr/005-server-ui-api.md).
+
+```
+Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger server  ◀── REST + WebSocket ──▶  UI
+```
+
+## Envelope (every env ↔ server message)
+
+`v` protocol version · `kind` · `session` · `env` · `seq` (per env, so gaps are detected) · `time` · `payload`
+
+**Versioning:** `hello` carries the protocol version; a major mismatch is refused with a clear message.
+
+## Events (env → server, PUSH / PULL)
+
+| Kind | Payload |
+|---|---|
+| `hello` | adapter + version, rlgym version, agents, spaces, capabilities it provides, converters available (id, version, type, reversible or not) |
+| `channels` | name + format of each channel; sent once, and again when a new one appears. A converted value's format is `converter:<id>@<version>` |
+| `episode_start` | run, episode, started by (`reset` / `set_state`), continues from, agents |
+| `step` | identity + channels |
+| `episode_end` | run, episode, reason, length |
+| `agent_joined` / `agent_left` | when the env itself changes its agents |
+| `alert` | observer id, step, level, message |
+| `probe_disabled` | probe id + error |
+| `log`, `bye` | |
+
+## Commands (server → env, DEALER / ROUTER, each gets a reply)
+
+| Command | Effect |
+|---|---|
+| `pause`, `resume`, `step` (n steps), `reset` | sandbox flow |
+| `set_state` | a jump: new linked episode |
+| `alter_state` | a perturbation: same episode |
+| `controllers` | enable / disable / reorder the chain |
+| `channels` | turn channels on / off |
+| `record` | on / off |
+| `ping` | |
+
+`set_state` and `alter_state` reply with the state the engine actually applied.
+
+Reply: `{id, ok, result | error}`. Errors: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `timeout`.
+
+**Flow control:** sandbox and replay never drop events (the env waits). Live mode, later, drops events and reports how many.
+
+## Starting a sandbox
+
+The user points to an **env factory** (`my_bot.env:build_env`, like RLGym-Learn's build function). The server runs it in a child process with the chosen interpreter.
+
+The user can also give **converters** for custom types, as pairs of type and converter (`my_bot.types:MyAction` → `my_bot.convert:ActionConverter`). They win over those from plugins. If two plugins convert the same type, neither is used until the user picks one. See [ADR 018](../adr/018-value-converters.md).
+
+## Server ↔ UI (FastAPI)
+
+**REST**
+
+- `/plugins`, `/context` (provided capabilities)
+- `/runs`, `/runs/{id}/episodes`, `/episodes/{id}/steps?from&to&fields`
+- `/sessions` (start a sandbox), `/sessions/{id}/commands`
+- each module's routes under `/plugins/{id}/…`
+
+**WebSocket `/ws`**
+
+- Subscribe to topics: processor outputs (`plugins/<id>/<name>`, and `core/returns` when rewards are numbers), `context`, or raw steps (`session/{id}/steps`) with a field filter.
+- `max_hz` keeps only the latest value per window: right for live views, not for exact data. Exact data always comes from REST.
+- Large arrays (obs) are not sent over WebSocket.
+
+The REST client is generated from OpenAPI; WebSocket message types are exported as JSON Schema → TypeScript types ([ADR 013](../adr/013-frontend-sdk.md)).
+
+Full examples of every message: [Data formats by example](data-formats.md).
