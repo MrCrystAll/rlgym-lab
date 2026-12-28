@@ -4,7 +4,7 @@
 // policy, which can block Angular's styles without any error.
 //
 // Usage: node desktop/check-app.mjs [program]. On Linux it needs WebKitWebDriver.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,9 +32,9 @@ const json = async (path, body) => {
   return result;
 };
 
-/** Try again until it works: the app needs a moment to start. */
+/** Try again until it works: the app needs a moment to start, more on a fresh CI machine. */
 async function retry(action) {
-  const end = Date.now() + 30_000;
+  const end = Date.now() + 90_000;
   for (;;) {
     try {
       const result = await action();
@@ -60,6 +60,14 @@ async function lookOnWindows() {
   const { result } = await answer;
   socket.close();
   return result.result.value;
+}
+
+/** Windows, after a failure: did the webview start, and did it get the debugging port? */
+function webviews() {
+  const query = `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ForEach-Object CommandLine`;
+  const lines = execFileSync('powershell', ['-NoProfile', '-Command', query], { encoding: 'utf8' });
+  const all = lines.split('\n').filter((line) => line.trim());
+  return `${all.length} webview processes, ${all.filter((line) => line.includes(PORT)).length} with the port`;
 }
 
 const env = windows
@@ -92,7 +100,15 @@ try {
   if (seen.padding === '0px') throw new Error("the page's styles are blocked");
   console.log('ok: the app shows its page, with its styles');
 } catch (error) {
-  console.error(`FAILED: ${error.message}`);
+  const alive = child.exitCode === null && child.signalCode === null;
+  const state = alive ? 'still running' : `ended with code ${child.exitCode ?? child.signalCode}`;
+  let message = `${error.message} (${command[0].split(/[\\/]/).pop()} ${state}`;
+  if (windows) {
+    const pages = await json('/json').catch((reason) => `none, ${reason.cause?.code ?? reason}`);
+    message += `; pages: ${JSON.stringify(pages.map?.((page) => [page.type, page.url]) ?? pages)}; ${webviews()}`;
+  }
+  // "::error::" makes GitHub show the message on the run's summary.
+  console.error(`${process.env.GITHUB_ACTIONS ? '::error::' : ''}FAILED: ${message})`);
   process.exitCode = 1;
 } finally {
   if (session) await fetch(`http://127.0.0.1:${PORT}/session/${session}`, { method: 'DELETE' });
