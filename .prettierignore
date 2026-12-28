@@ -1,0 +1,9 @@
+docs/
+spikes/
+packages/
+desktop/target/
+desktop/gen/
+dist/
+.venv/
+pnpm-lock.yaml
+CLAUDE.md

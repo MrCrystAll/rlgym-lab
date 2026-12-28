@@ -1,0 +1,4 @@
+# Same line endings everywhere: the dev container runs Linux on a Windows checkout.
+* text=auto eol=lf
+*.ico binary
+*.png binary

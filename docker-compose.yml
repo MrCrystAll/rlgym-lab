@@ -1,0 +1,22 @@
+# The dev environment, for editors (.devcontainer/) and for a plain terminal:
+#   docker compose run --rm dev bash
+services:
+  dev:
+    build: .
+    image: rlgym-lab-dev
+    init: true
+    command: sleep infinity
+    volumes:
+      - .:/workspace
+      - root-modules:/workspace/node_modules
+      - sdk-modules:/workspace/frontend/sdk/node_modules
+      - shell-modules:/workspace/frontend/shell/node_modules
+      - venv:/home/node/venv
+      - target:/home/node/target
+
+volumes:
+  root-modules:
+  sdk-modules:
+  shell-modules:
+  venv:
+  target:

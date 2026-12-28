@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+
+# Frontend
+node_modules/
+.angular/
+
+# Tauri
+/desktop/target/
+/desktop/gen/
+
+# Editors
+.idea/
+.vscode/

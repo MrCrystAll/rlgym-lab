@@ -1,0 +1,14 @@
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "rlgym-lab"
+version = "0.0.1"
+description = "A desktop app for understanding RLGym agents, built from pip-installable plugins."
+readme = "README.md"
+requires-python = ">=3.10"
+
+# rlgym_lab is a namespace shared by several distributions: it must never have an __init__.py.
+[tool.uv.build-backend]
+module-name = "rlgym_lab.core"

@@ -13,7 +13,7 @@ Decisions and specs, no feature code.
   - [x] Discovery: reading `rlgym_lab.toml` through the entry point without importing the package
   - [x] Step size and speed: a Rocket League step with all `core.*` channels over ZMQ + msgpack, on Windows
   - [ ] Tauri: starting the server in a user-picked interpreter; self-update from GitHub Releases
-- [ ] Monorepo skeleton (uv + pnpm workspaces, Tauri app), dev container
+- [x] Monorepo skeleton (uv + pnpm workspaces, Tauri app), dev container
 - [ ] CI on Windows + Linux × Python 3.10–3.13
 - [ ] Docs site (MkDocs Material) and landing site
 - [ ] `rlgym-lab` 0.0.1 on PyPI to claim the name

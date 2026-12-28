@@ -1,0 +1,7 @@
+[plugin]
+id = "channels"
+kind = "module"
+name = "Built-in channels"
+
+[compat]
+core = ">=0.0.1,<0.1"

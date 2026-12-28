@@ -22,7 +22,9 @@ The specs are the source of truth for formats and APIs. If code and a spec disag
 
 `spikes/linux/` has the Docker image that runs them on Linux.
 
-Next: monorepo skeleton, CI, docs site, claiming `rlgym-lab` 0.0.1 on PyPI (see the roadmap).
+The **monorepo skeleton** is in place: `packages/` (Python), `frontend/` (SDK and Angular shell), `desktop/` (Tauri), and the dev container. `README.md` has the layout and commands. No feature code yet.
+
+Next: CI, docs site, claiming `rlgym-lab` 0.0.1 on PyPI (see the roadmap).
 
 ## Rules
 

@@ -1,0 +1,27 @@
+# The uv workspace. This root is not a package; each folder in packages/ is one.
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+rlgym-lab = { workspace = true }
+rlgym-lab-channels = { workspace = true }
+
+[dependency-groups]
+dev = ["pyright", "pytest", "ruff", "rlgym-lab", "rlgym-lab-channels", "tomli; python_version < '3.11'"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["spikes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pyright]
+include = ["packages"]
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+addopts = "--import-mode=importlib"

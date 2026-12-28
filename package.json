@@ -1,0 +1,29 @@
+{
+  "name": "rlgym-lab-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "start": "tauri dev",
+    "package": "tauri build",
+    "build": "pnpm -r build",
+    "dev:ui": "pnpm --filter @rlgym-lab/sdk build && pnpm --filter @rlgym-lab/shell start",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tauri-apps/cli": "^2.13.1",
+    "angular-eslint": "^22.9.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

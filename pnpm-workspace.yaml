@@ -1,0 +1,9 @@
+packages:
+  - frontend/*
+
+# pnpm asks for a decision on every dependency that wants to run a script when installed.
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: false
+  lmdb: false
+  msgpackr-extract: false
