@@ -10,9 +10,9 @@ rlgym-lab has a Python core, official plugins, an npm SDK, an Angular shell and 
 ## Decision
 
 - **One monorepo** holding:
-  - a **uv workspace** for every Python package (core, built-in channels, env adapters, official plugins);
-  - a **pnpm workspace** for the frontend (SDK, Angular shell, official module UIs);
-  - the **Tauri app**.
+    - a **uv workspace** for every Python package (core, built-in channels, env adapters, official plugins);
+    - a **pnpm workspace** for the frontend (SDK, Angular shell, official module UIs);
+    - the **Tauri app**.
 - A **dev container** (`Dockerfile`, `docker-compose.yml`, `.devcontainer/`) gives every contributor the same Linux environment.
 - Python tooling: ruff, pyright, pytest. Frontend: ESLint, Prettier.
 

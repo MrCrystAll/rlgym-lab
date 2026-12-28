@@ -9,13 +9,14 @@ rlgym-lab is for the RLGym community, so newcomers and plugin authors both need 
 
 ## Decision
 
-- **Two sites:** a less technical **landing site** for newcomers, leading to the **technical docs** built with **MkDocs Material**. The API reference is generated from docstrings with mkdocstrings (Sphinx-style docstrings are supported); TypeDoc covers the SDK. Both deploy to GitHub Pages from CI.
+- **Two sites:** a less technical **landing site** for newcomers, leading to the **technical docs** built with **Zensical**. The API reference is generated from docstrings with mkdocstrings (Sphinx-style docstrings are supported); TypeDoc covers the SDK. Both deploy to GitHub Pages from CI.
 - **Python packages:** published to PyPI with **trusted publishing** from GitHub Actions.
 - **The app:** installers for each OS on **GitHub Releases**. The app **updates itself** with the Tauri updater plugin (signed builds + `latest.json`).
 - Every phase ships its docs and a changelog per package.
 
 ## Alternatives considered
 
+- **MkDocs Material:** the first choice, replaced in 2026-12 before the site was built. It is no longer developed and is reaching its end of life; Zensical is its successor, by the same team, and reads the same Markdown. Zensical is still in beta, so its version is pinned.
 - **Sphinx:** more powerful, but reStructuredText is harder to get into.
 - **Manual uploads:** error-prone and not reproducible.
 
@@ -25,4 +26,4 @@ Python plugins can't self-update (they live in the user's env); the app checks P
 
 ## Spike result
 
-Partly validated by spike (2026-12), for self-update, on Windows (NSIS installer) and Linux (AppImage, in Docker): with a local file server in place of GitHub Releases, the installed app updates itself, restarts and starts its Python server again. It refuses installers that were changed, cut short or signed with another key, and keeps working. Updating between two real GitHub releases, and signing in GitHub Actions, are not tested yet. See [`spikes/4-tauri-python-server`](../../spikes/4-tauri-python-server/README.md).
+Partly validated by spike (2026-12), for self-update, on Windows (NSIS installer) and Linux (AppImage, in Docker): with a local file server in place of GitHub Releases, the installed app updates itself, restarts and starts its Python server again. It refuses installers that were changed, cut short or signed with another key, and keeps working. Updating between two real GitHub releases, and signing in GitHub Actions, are not tested yet. See [`spikes/4-tauri-python-server`](https://github.com/MrCrystAll/rlgym-lab/blob/master/spikes/4-tauri-python-server/README.md).

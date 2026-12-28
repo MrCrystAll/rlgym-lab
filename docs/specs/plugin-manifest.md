@@ -42,7 +42,7 @@ Plugin ids may not start with `core.`.
 - Data from the shell comes as RxJS streams. Signals don't cross between two copies of Angular.
 - **A UI without Angular** can be a web component: `remote_entry` is its script and `exposed` its element tag.
 
-Tested in [spike 3](../../spikes/3-native-federation/README.md).
+Tested in [spike 3](https://github.com/MrCrystAll/rlgym-lab/blob/master/spikes/3-native-federation/README.md).
 
 ## Example: the state setter
 

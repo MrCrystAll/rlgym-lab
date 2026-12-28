@@ -14,6 +14,10 @@ node_modules/
 /desktop/target/
 /desktop/gen/
 
+# Docs site
+/site/
+/.cache/
+
 # Editors
 .idea/
 .vscode/

@@ -4,6 +4,8 @@ packages/
 desktop/target/
 desktop/gen/
 dist/
+site/
+.cache/
 .venv/
 pnpm-lock.yaml
 CLAUDE.md

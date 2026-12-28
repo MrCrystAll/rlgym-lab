@@ -23,3 +23,4 @@ Training a reinforcement learning agent is a fairly blind effort: there is littl
 - [Roadmap](roadmap.md)
 - [Architecture decisions](adr/README.md)
 - [Specs](specs/README.md)
+- [Python API](reference/python.md)

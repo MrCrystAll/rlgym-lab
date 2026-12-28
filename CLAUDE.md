@@ -24,7 +24,11 @@ The specs are the source of truth for formats and APIs. If code and a spec disag
 
 The **monorepo skeleton** is in place: `packages/` (Python), `frontend/` (SDK and Angular shell), `desktop/` (Tauri), and the dev container. `README.md` has the layout and commands. No feature code yet.
 
-Next: CI, docs site, claiming `rlgym-lab` 0.0.1 on PyPI (see the roadmap).
+**CI** (`.github/workflows/ci.yml`) runs every check on Windows and Linux, and opens the packaged app (`desktop/check-app.mjs`). `release-python.yml` publishes one Python package to PyPI; only the maintainer starts it. `rlgym-lab` 0.0.1 is published, to hold the name. The license is GPL-3.0-or-later.
+
+The **docs site** is built from `docs/` with Zensical (`zensical.toml`, `pnpm dev:docs`) and published by `docs.yml`. New pages must be added to its `nav`, and nested lists need 4 spaces.
+
+Next: landing site, contributing guide and code of conduct (see the roadmap).
 
 ## Rules
 

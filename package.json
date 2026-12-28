@@ -13,6 +13,8 @@
     "check:app": "node desktop/check-app.mjs",
     "build": "pnpm -r build",
     "dev:ui": "pnpm --filter @rlgym-lab/sdk build && pnpm --filter @rlgym-lab/shell start",
+    "dev:docs": "uv run --isolated --locked --python 3.13 --only-group docs zensical serve",
+    "build:docs": "uv run --isolated --locked --python 3.13 --only-group docs zensical build --clean --strict",
     "test": "pnpm -r test",
     "lint": "eslint .",
     "format": "prettier --write .",

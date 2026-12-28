@@ -8,6 +8,11 @@ rlgym-lab-channels = { workspace = true }
 
 [dependency-groups]
 dev = ["pyright", "pytest", "ruff", "rlgym-lab", "rlgym-lab-channels", "tomli; python_version < '3.11'"]
+# The docs site. Zensical is in beta, so its version is fixed.
+docs = ["mkdocstrings[python]", "zensical==0.1.8"]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.11" }
 
 [tool.ruff]
 line-length = 120

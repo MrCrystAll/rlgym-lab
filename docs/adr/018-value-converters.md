@@ -28,9 +28,9 @@ The conversion has to happen in the env process, because the server never sees t
 - **To plain is required, the reverse is optional.** `Converter` is enough to record and display a value. `ReversibleConverter` also lets a recorded or edited value go back into the env. Features that need the reverse are greyed out with the reason when it is missing ([009](009-capability-model.md)).
 - **`to_plain` may return any plain value**, not only a dict. A reward that converts to a number works with the returns processor.
 - **Where a converter comes from,** first match wins:
-  1. **The session:** the user gives the type and the converter when starting it, next to the env factory. No package needed.
-  2. **An env adapter plugin:** a `[[converters]]` section in its manifest, with `id`, `version`, `type` and `entry`. An adapter may contain only converters. The type is a name in the manifest, so discovery still imports nothing ([007](007-plugin-discovery.md)).
-  3. **Automatic, for dataclasses:** both directions, when every field is a plain value or another such dataclass.
+    1. **The session:** the user gives the type and the converter when starting it, next to the env factory. No package needed.
+    2. **An env adapter plugin:** a `[[converters]]` section in its manifest, with `id`, `version`, `type` and `entry`. An adapter may contain only converters. The type is a name in the manifest, so discovery still imports nothing ([007](007-plugin-discovery.md)).
+    3. **Automatic, for dataclasses:** both directions, when every field is a plain value or another such dataclass.
 - **If two installed plugins convert the same type,** neither is used until the user picks one, with a warning.
 - **Without a converter,** the value is stored as `null`, and the warning (one per channel) names the type and says how to add one.
 - **A converter that raises an error, or returns something that isn't plain,** is turned off with a warning, like a probe ([008](008-probe-api.md)). The env keeps running.

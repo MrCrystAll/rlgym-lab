@@ -9,9 +9,9 @@ RLGym components don't expose their constructor parameters, so rlgym-lab doesn't
 - **Env factory:** the reference (`my_bot.env:build_env`) and its arguments, if any. Under RLGym-Learn: the build function given to the `LearningCoordinator`.
 - **Each component:** its class (`rlgym.rocket_league.reward_functions.TouchReward`), the package and version it comes from (pip metadata), and its `repr()` as a best-effort hint.
 - **`config`:** RLGym's own convention.
-  - Always recorded for the **transition engine**, which the RLGym standard defines.
-  - Recorded for any other component that has a `config` which is a **dict of plain values**. Anything else named `config` is skipped with a warning.
-  - Reading `config` is for the recording; writing it stays a controller's job (`on_engine_config`).
+    - Always recorded for the **transition engine**, which the RLGym standard defines.
+    - Recorded for any other component that has a `config` which is a **dict of plain values**. Anything else named `config` is skipped with a warning.
+    - Reading `config` is for the recording; writing it stays a controller's job (`on_engine_config`).
 - **Code version:** the git commit of the user's project + a dirty flag.
 
 ## Rebuilding

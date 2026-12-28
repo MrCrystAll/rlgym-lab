@@ -28,6 +28,7 @@ For Linux, the dev container has everything. Open the folder in an editor that s
 | `pnpm package`                                                               | Build the installer (Windows) or the AppImage (Linux)                                                         |
 | `pnpm check:app`                                                             | Open the packaged app and check that its page and styles show. In the container: `xvfb-run -a pnpm check:app` |
 | `pnpm lint`, `pnpm format`, `pnpm test`                                      | Check the frontend                                                                                            |
+| `pnpm dev:docs`, `pnpm build:docs`                                           | Show the docs site while you write, or build it and check its links                                           |
 | `uv run ruff check`, `uv run ruff format`, `uv run pyright`, `uv run pytest` | Check the Python packages                                                                                     |
 
 In the container, set `APPIMAGE_EXTRACT_AND_RUN=1` before `pnpm package`.

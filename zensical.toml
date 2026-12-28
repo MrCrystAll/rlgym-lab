@@ -1,0 +1,88 @@
+# The docs site, built from docs/. `pnpm dev:docs` shows it while you write.
+[project]
+site_name = "rlgym-lab"
+site_description = "A desktop app for understanding RLGym agents, built from pip-installable plugins."
+# The landing site will take the root of the address.
+site_url = "https://mrcrystall.github.io/rlgym-lab/docs/"
+site_dir = "site/docs"
+repo_url = "https://github.com/MrCrystAll/rlgym-lab"
+repo_name = "MrCrystAll/rlgym-lab"
+edit_uri = "edit/master/docs/"
+nav = [
+  { "Home" = "index.md" },
+  { "Roadmap" = "roadmap.md" },
+  { "Decisions" = [
+    "adr/README.md",
+    "adr/001-name-and-namespace.md",
+    "adr/002-repo-layout.md",
+    "adr/003-process-model.md",
+    "adr/004-env-server-transport.md",
+    "adr/005-server-ui-api.md",
+    "adr/006-module-ui-loading.md",
+    "adr/007-plugin-discovery.md",
+    "adr/008-probe-api.md",
+    "adr/009-capability-model.md",
+    "adr/010-state-codec.md",
+    "adr/011-recording-storage.md",
+    "adr/012-policy-formats-and-export.md",
+    "adr/013-frontend-sdk.md",
+    "adr/014-versioning.md",
+    "adr/015-platforms.md",
+    "adr/016-docs-and-releases.md",
+    "adr/017-agent-access-mcp.md",
+    "adr/018-value-converters.md",
+  ] },
+  { "Specs" = [
+    "specs/README.md",
+    "specs/trajectory-schema.md",
+    "specs/observers.md",
+    "specs/controller-api.md",
+    "specs/capabilities.md",
+    "specs/plugin-manifest.md",
+    "specs/protocol.md",
+    "specs/state-codec.md",
+    "specs/env-config.md",
+    "specs/data-formats.md",
+  ] },
+  { "Python API" = "reference/python.md" },
+]
+
+[project.theme]
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["packages/core/src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "sphinx"
+show_root_heading = true
+show_source = false
+
+# Nested lists need 4 spaces here; with 2, as GitHub accepts, they come out flat.
+[project.markdown_extensions]
+admonition = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight = {}
+pymdownx.superfences = {}
+pymdownx.tasklist.custom_checkbox = true
