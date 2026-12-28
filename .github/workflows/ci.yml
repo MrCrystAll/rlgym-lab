@@ -102,6 +102,7 @@ jobs:
       # debugging port, so the same option is also given as a policy. 9377 is the script's port.
       - name: Let the app check look inside the window
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           foreach ($root in 'HKLM:', 'HKCU:') {
             $key = "$root\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"

@@ -11,6 +11,10 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 
+[project.urls]
+Repository = "https://github.com/MrCrystAll/rlgym-lab"
+Documentation = "https://github.com/MrCrystAll/rlgym-lab/blob/master/docs/index.md"
+
 # rlgym_lab is a namespace shared by several distributions: it must never have an __init__.py.
 [tool.uv.build-backend]
 module-name = "rlgym_lab.core"

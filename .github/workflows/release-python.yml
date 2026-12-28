@@ -1,0 +1,59 @@
+# Publishes one Python package to PyPI, at the version in its pyproject.toml.
+#
+# Started by hand: Actions > Release a Python package > Run workflow.
+# PyPI trusts this file, in this repo, with the environment "pypi": no password or token is stored.
+# Each package needs its own trusted publisher on pypi.org before its first release.
+# Publish rlgym-lab first: the others depend on it, and the install check looks for it on PyPI.
+name: Release a Python package
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        type: choice
+        options: [rlgym-lab, rlgym-lab-channels]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run pytest
+      - run: uv build --package "$PACKAGE" --out-dir dist
+      - run: uvx twine check --strict dist/*
+      - name: Check that the wheel installs and has the right version
+        run: |
+          uv venv wheel-env
+          uv pip install --python wheel-env --find-links dist dist/*.whl
+          uv pip show --python wheel-env "$PACKAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  # Separate, so that only this step can identify itself to PyPI, and it runs none of our code.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/${{ inputs.package }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
