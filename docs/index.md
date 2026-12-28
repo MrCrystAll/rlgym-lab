@@ -24,3 +24,4 @@ Training a reinforcement learning agent is a fairly blind effort: there is littl
 - [Architecture decisions](adr/README.md)
 - [Specs](specs/README.md)
 - [Python API](reference/python.md)
+- [How to contribute](https://github.com/MrCrystAll/rlgym-lab/blob/master/CONTRIBUTING.md)

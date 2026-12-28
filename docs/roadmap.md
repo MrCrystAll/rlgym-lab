@@ -18,7 +18,7 @@ Decisions and specs, no feature code.
 - [ ] Docs site (Zensical) and landing site
 - [x] `rlgym-lab` 0.0.1 on PyPI to claim the name
 - [ ] Void-Logging's `api/` published on its own (depends only on rlgym)
-- [ ] README, CONTRIBUTING, license, code of conduct
+- [x] README, CONTRIBUTING, license, code of conduct
 - [ ] Clean up the earlier Debugger code: fix `MultiAgentComponent` agent matching and `MultiAgentsActionParser` action mapping; retire the DearPyGui app; mark `rlgym-debugger` 0.x as superseded
 
 **Done when:** every ADR is decided, the specs are on the docs site, CI is green on the skeleton, and `rlgym-lab` 0.0.1 is on PyPI.

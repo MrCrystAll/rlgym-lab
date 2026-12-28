@@ -28,7 +28,9 @@ The **monorepo skeleton** is in place: `packages/` (Python), `frontend/` (SDK an
 
 The **docs site** is built from `docs/` with Zensical (`zensical.toml`, `pnpm dev:docs`) and published by `docs.yml`. New pages must be added to its `nav`, and nested lists need 4 spaces.
 
-Next: landing site, contributing guide and code of conduct (see the roadmap).
+`CONTRIBUTING.md` has the checks to run and the docs rules.
+
+Next: landing site, self-update between two GitHub releases, and the older projects (see the roadmap).
 
 ## Rules
 

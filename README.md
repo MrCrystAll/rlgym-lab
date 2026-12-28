@@ -5,6 +5,9 @@ A desktop app for understanding [RLGym](https://rlgym.org) agents, built from pi
 - [What it is](docs/index.md)
 - [Roadmap](docs/roadmap.md)
 - [Architecture decisions](docs/adr/README.md) and [specs](docs/specs/README.md)
+- [Contributing](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md)
+
+The design docs are also on the [docs site](https://mrcrystall.github.io/rlgym-lab/docs/).
 
 ## Layout
 
