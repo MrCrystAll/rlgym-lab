@@ -98,6 +98,16 @@ jobs:
       # After packaging: Tauri reads the built UI while compiling.
       - run: cargo clippy --locked -- -D warnings
         working-directory: desktop
+      # On this machine WebView2 ignores the environment variable check-app.mjs uses to open its
+      # debugging port, so the same option is also given as a policy. 9377 is the script's port.
+      - name: Let the app check look inside the window
+        if: runner.os == 'Windows'
+        run: |
+          foreach ($root in 'HKLM:', 'HKCU:') {
+            $key = "$root\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+            New-Item -Path $key -Force | Out-Null
+            Set-ItemProperty -Path $key -Name 'rlgym-lab-desktop.exe' -Value '--remote-debugging-port=9377'
+          }
       - run: pnpm check:app
         if: runner.os == 'Windows'
       - run: xvfb-run -a pnpm check:app
