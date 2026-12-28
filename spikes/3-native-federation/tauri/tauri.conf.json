@@ -1,0 +1,7 @@
+{
+  "productName": "spike3",
+  "version": "0.0.0",
+  "identifier": "dev.rlgymlab.spike3",
+  "build": { "frontendDist": "../shell/dist/shell/browser" },
+  "app": { "windows": [], "security": { "csp": "default-src 'self'" } }
+}

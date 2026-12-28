@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "spike-server"
+version = "0.0.1"
+requires-python = ">=3.10"
+dependencies = ["fastapi", "uvicorn", "websockets"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spike_server"]
