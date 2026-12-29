@@ -4,7 +4,7 @@ Tests [ADR 003](../../docs/adr/003-process-model.md): can the Tauri app find the
 
 **Result (2026-12-28, Windows 10 with Python 3.12 and 3.15; Debian 13 in Docker with Python 3.10 and 3.15): yes**, with uv and standard venvs, and with spaces and accents in every path. Closing the app stops everything in about half a second. When the server is frozen or the app is killed, nothing is left either, but that takes different code on each system.
 
-**Self-update works too, with a local file server standing in for GitHub Releases.** The same test between two real GitHub releases is not done yet.
+**Self-update works too, with a local file server standing in for GitHub Releases.** The real app has since updated itself between two GitHub releases, on both systems.
 
 ## Run
 
@@ -94,7 +94,7 @@ After every refusal, the app and its Python server keep working. The update took
 
 ## Not covered
 
-- Self-update from GitHub Releases, and signing in GitHub Actions.
+- Self-update from GitHub Releases while a Python server is running.
 - Windows code signing. It is separate from the updater's signature; without it, Windows may warn at the first install.
 - Updating a `.deb` or `.rpm` install.
 - conda (the code looks for it, but it isn't installed here), and the Microsoft Store's placeholder `python.exe`.

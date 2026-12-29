@@ -8,11 +8,11 @@ Decisions and specs, no feature code.
 
 - [x] ADRs 001 to 016 and 018 decided; 017 parked ([ADRs](adr/README.md))
 - [x] Specs drafted ([specs](specs/README.md))
-- [ ] Spikes, small throwaway tests of the riskiest assumptions:
+- [x] Spikes, small throwaway tests of the riskiest assumptions:
     - [x] Native Federation: a module UI loaded at runtime from an installed wheel, in the Tauri webview
     - [x] Discovery: reading `rlgym_lab.toml` through the entry point without importing the package
     - [x] Step size and speed: a Rocket League step with all `core.*` channels over ZMQ + msgpack, on Windows
-    - [ ] Tauri: starting the server in a user-picked interpreter; self-update from GitHub Releases
+    - [x] Tauri: starting the server in a user-picked interpreter; self-update from GitHub Releases
 - [x] Monorepo skeleton (uv + pnpm workspaces, Tauri app), dev container
 - [x] CI on Windows + Linux × Python 3.10–3.13
 - [ ] Docs site (Zensical) and landing site

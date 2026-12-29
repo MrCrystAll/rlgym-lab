@@ -18,7 +18,7 @@ The specs are the source of truth for formats and APIs. If code and a spec disag
 1. **Discovery without importing** (ADR 007): done, Windows and Linux.
 2. **Step size and speed over ZMQ** (ADRs 004, 011): done, Windows and Linux.
 3. **Native Federation from an installed wheel** (ADR 006): done, Windows and Linux.
-4. **Tauri and the Python server** (ADRs 003, 016): done, Windows and Linux, **except** self-update between two signed test releases on GitHub Releases (it works from a local server). Postponed by the maintainer; it fits well once CI exists.
+4. **Tauri and the Python server** (ADRs 003, 016): done, Windows and Linux. The real app also updated itself from 0.0.1 to 0.0.2 on GitHub Releases. Once it runs a Python server, that server must be stopped in the updater's `on_before_exit` hook.
 
 `spikes/linux/` has the Docker image that runs them on Linux.
 
@@ -30,7 +30,7 @@ The **docs site** is built from `docs/` with Zensical (`zensical.toml`, `pnpm de
 
 `CONTRIBUTING.md` has the checks to run and the docs rules.
 
-Next: landing site, self-update between two GitHub releases, and the older projects (see the roadmap).
+Next: landing site and the older projects (see the roadmap), then Phase 1. To decide first: a startup secret for the local server (spike 4, finding 12).
 
 ## Rules
 
