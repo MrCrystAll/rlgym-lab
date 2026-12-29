@@ -13,6 +13,7 @@ services:
       - shell-modules:/workspace/frontend/shell/node_modules
       - venv:/home/node/venv
       - target:/home/node/target
+      - desktop-gen:/workspace/desktop/gen
 
 volumes:
   root-modules:
@@ -20,3 +21,4 @@ volumes:
   shell-modules:
   venv:
   target:
+  desktop-gen:

@@ -236,6 +236,9 @@ importers:
       '@rlgym-lab/sdk':
         specifier: workspace:^
         version: link:../sdk
+      '@tauri-apps/api':
+        specifier: ^2.13.0
+        version: 2.13.0
       es-module-shims:
         specifier: ^2.8.0
         version: 2.8.4
@@ -1728,6 +1731,9 @@ packages:
 
   '@softarc/native-federation@4.14.0':
     resolution: {integrity: sha512-HnxnUfoGdl531CTj+7cQx9Rm/REiOANO70r2iiyRq+WFpCUlk1Y9tf2GsMGBasyHmRWDoWnltX25D6NITxDxGw==}
+
+  '@tauri-apps/api@2.13.0':
+    resolution: {integrity: sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==}
 
   '@tauri-apps/cli-darwin-arm64@2.13.1':
     resolution: {integrity: sha512-tO1ccskWjKL93g2o4Qw6NxWQ8zV9EnVMzhjmGQ5neW/H7++sZxYIac3ZhHEVyMtxTrmWZVh+oH+m1xYFDrY7sg==}
@@ -4391,6 +4397,8 @@ snapshots:
       semver: 7.8.6
       tinyglobby: 0.2.17
       typescript: 6.0.3
+
+  '@tauri-apps/api@2.13.0': {}
 
   '@tauri-apps/cli-darwin-arm64@2.13.1':
     optional: true

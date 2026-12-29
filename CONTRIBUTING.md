@@ -58,3 +58,20 @@ Decisions that shape the project are recorded as ADRs (architecture decision rec
 Keep each one to a single change, and say what it does and why. CI has to pass before it is merged.
 
 By contributing, you agree that your work is licensed under the project's license, [GPL-3.0-or-later](LICENSE).
+
+## Releasing (maintainers)
+
+**The app:** raise `version` in `desktop/tauri.conf.json`, merge it to `master`, then start the "Release the app" workflow on GitHub. It builds the installers, signs them and publishes them on GitHub Releases. Installed apps offer the new version the next time they start.
+
+**A Python package:** raise the version in its `pyproject.toml`, merge it, then start "Release a Python package".
+
+### The app's signing key
+
+Installed apps only accept updates signed with the project's key. If it is lost, they can never update again, so keep a backup of the key and its password outside this computer. Never commit it. To create it, once:
+
+```sh
+pnpm exec tauri signer generate -w <a folder outside the repo>/rlgym-lab.key
+```
+
+- The content of `rlgym-lab.key.pub` goes in `desktop/tauri.conf.json`, in `plugins.updater.pubkey`.
+- The content of `rlgym-lab.key` and its password go in the secrets of the repo's `app-release` environment, as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.

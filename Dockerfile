@@ -22,7 +22,7 @@ ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/ca
     UV_PROJECT_ENVIRONMENT=/home/node/venv UV_LINK_MODE=copy CARGO_TARGET_DIR=/home/node/target \
     NG_CLI_ANALYTICS=false
 # The folders that docker-compose.yml puts volumes on must exist and belong to the user.
-RUN mkdir -p /home/node/venv /home/node/target \
+RUN mkdir -p /home/node/venv /home/node/target /workspace/desktop/gen \
       /workspace/node_modules /workspace/frontend/sdk/node_modules /workspace/frontend/shell/node_modules \
     && chown -R node:node /home/node /workspace
 USER node

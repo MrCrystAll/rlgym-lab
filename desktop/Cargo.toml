@@ -1,6 +1,6 @@
 [package]
 name = "rlgym-lab-desktop"
-version = "0.0.1"
+version = "0.0.0" # not used: the app's version is in tauri.conf.json
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -9,4 +9,6 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+serde_json = "1" # used by the code Tauri generates from the plugin settings
 tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"

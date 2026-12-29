@@ -1,0 +1,106 @@
+# Publishes the desktop app on GitHub Releases, at the version in desktop/tauri.conf.json.
+# Installed apps then offer it as an update.
+#
+# Started by hand: Actions > Release the app > Run workflow.
+# The signing key is in the secrets of the "app-release" environment (see CONTRIBUTING.md).
+name: Release the app
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: release-app
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version desktop/tauri.conf.json)
+          if [ -z "$(jq -r .plugins.updater.pubkey desktop/tauri.conf.json)" ]; then
+            echo "::error::The updater's public key is missing from tauri.conf.json"; exit 1
+          fi
+          if gh release view "app-v$version" > /dev/null 2>&1; then
+            echo "::error::$version is already released. Change the version in tauri.conf.json"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Without the signing key: this runs the code of many packages.
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { os: windows-2025, file: desktop/target/release/bundle/nsis/*-setup.exe }
+          - { os: ubuntu-24.04, file: desktop/target/release/bundle/appimage/*.AppImage }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Tauri's Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf xdg-utils
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # the runner can't mount AppImages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: app-release
+    permissions:
+      contents: write
+    env:
+      RELEASE_NOTES: ${{ inputs.notes }}
+      TAG: app-v${{ needs.version.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Sign the installers
+        run: node desktop/make-release.mjs release
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # The release stays a draft until every file is uploaded, so apps never see half of it.
+      - run: >
+          gh release create "$TAG" release/* --target "$GITHUB_SHA"
+          --title "rlgym-lab $VERSION" --notes "$RELEASE_NOTES"
+        env:
+          GH_TOKEN: ${{ github.token }}
