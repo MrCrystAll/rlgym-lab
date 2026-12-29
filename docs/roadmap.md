@@ -6,7 +6,7 @@ Phases in order; no dates yet. Every phase ships docs for what it adds, a change
 
 Decisions and specs, no feature code.
 
-- [x] ADRs 001 to 016 and 018 decided; 017 parked ([ADRs](adr/README.md))
+- [x] ADRs 001 to 016, 018 and 019 decided; 017 parked ([ADRs](adr/README.md))
 - [x] Specs drafted ([specs](specs/README.md))
 - [x] Spikes, small throwaway tests of the riskiest assumptions:
     - [x] Native Federation: a module UI loaded at runtime from an installed wheel, in the Tauri webview

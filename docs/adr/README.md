@@ -25,5 +25,6 @@ To add one, copy [`000-template.md`](000-template.md) to the next free number an
 | [016](016-docs-and-releases.md) | Docs and releases | Decided |
 | [017](017-agent-access-mcp.md) | Agent access (MCP) | Parked |
 | [018](018-value-converters.md) | Value converters | Decided |
+| [019](019-server-access.md) | Access to the local server | Decided |
 
 The specs these decisions point to are in [Specs](../specs/README.md).

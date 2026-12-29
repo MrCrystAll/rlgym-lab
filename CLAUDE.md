@@ -6,7 +6,7 @@ A Tauri + Angular desktop app for understanding RLGym agents, built from pip-ins
 
 - `docs/index.md`: what the project is
 - `docs/roadmap.md`: phases and the Phase 0 checklist
-- `docs/adr/`: every architecture decision (001 to 016 and 018 Decided, 017 Parked)
+- `docs/adr/`: every architecture decision (001 to 016, 018 and 019 Decided, 017 Parked)
 - `docs/specs/`: the v0 contracts (trajectory schema, observers, controller API, capabilities, plugin manifest, protocol, state codec, env config, data formats)
 
 The specs are the source of truth for formats and APIs. If code and a spec disagree, ask before changing either.
@@ -30,7 +30,7 @@ The **docs site** is built from `docs/` with Zensical (`zensical.toml`, `pnpm de
 
 `CONTRIBUTING.md` has the checks to run and the docs rules.
 
-Next: landing site and the older projects (see the roadmap), then Phase 1. To decide first: a startup secret for the local server (spike 4, finding 12).
+Next: landing site and the older projects (see the roadmap), then Phase 1. When building the env part, test ZMQ's password check (PLAIN) for the env ↔ server sockets: ADR 019 leaves them open.
 
 ## Rules
 

@@ -50,16 +50,45 @@ The user points to an **env factory** (`my_bot.env:build_env`, like RLGym-Learn'
 
 The user can also give **converters** for custom types, as pairs of type and converter (`my_bot.types:MyAction` → `my_bot.convert:ActionConverter`). They win over those from plugins. If two plugins convert the same type, neither is used until the user picks one. See [ADR 018](../adr/018-value-converters.md).
 
+## Starting the server
+
+The app starts the server in the chosen interpreter. The server picks a free port on `127.0.0.1`, creates a secret, and prints one line on stdout once it accepts connections:
+
+```
+RLGYM_LAB {"v": 0, "port": 51234, "secret": "q3J…"}
+```
+
+- `v` is the version of the server ↔ UI protocol. The app updates itself and the core doesn't, so they can differ: on a major mismatch, the app stops the server and says which one to update.
+- `secret` is 32 random bytes in URL-safe base64 without padding (`secrets.token_urlsafe(32)`). It is new at each start and never written to a file or a log.
+- Every other line on stdout and stderr is a log. The app never shows or stores the ready line.
+
+The server stops when its stdin closes.
+
 ## Server ↔ UI (FastAPI)
 
-**REST**
+### Access
+
+Decided in [ADR 019](../adr/019-server-access.md).
+
+| Connection | How it carries the secret | Without it, or with a wrong one |
+|---|---|---|
+| REST | header `Authorization: Bearer <secret>` | `401` |
+| WebSocket `/ws` | subprotocols `["rlgym-lab.v0", "<secret>"]`; the server answers with `rlgym-lab.v0`, never with the secret | the connection is refused |
+| Module UI files, `GET /ui/{id}/…` | not needed | |
+
+- Module routes under `/plugins/{id}/…` are covered too: the server checks before the module's code runs.
+- Allowed origins (CORS) are only the app's: `http://tauri.localhost` on Windows, `tauri://localhost` on Linux. The dev server's (`http://localhost:4200`) needs an option when starting the server. CORS preflight requests are answered without the secret, because browsers can't add it to them.
+- The server compares secrets in constant time (`secrets.compare_digest`).
+- In the UI, only the SDK holds the secret. Modules call their backend through it.
+
+### REST
 
 - `/plugins`, `/context` (provided capabilities)
 - `/runs`, `/runs/{id}/episodes`, `/episodes/{id}/steps?from&to&fields`
 - `/sessions` (start a sandbox), `/sessions/{id}/commands`
 - each module's routes under `/plugins/{id}/…`
 
-**WebSocket `/ws`**
+### WebSocket `/ws`
 
 - Subscribe to topics: processor outputs (`plugins/<id>/<name>`, and `core/returns` when rewards are numbers), `context`, or raw steps (`session/{id}/steps`) with a field filter.
 - `max_hz` keeps only the latest value per window: right for live views, not for exact data. Exact data always comes from REST.
