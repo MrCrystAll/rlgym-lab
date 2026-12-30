@@ -19,8 +19,11 @@ It must encode or copy the payload before it returns: the env may reuse the same
 """
 
 
-class LabEnv:
+class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
     """A user's env, seen by the lab. The user changes nothing in how they build it.
+
+    It can be used wherever an ``RLGym`` is expected. Everything goes on to the user's env, so what
+    they changed in a class of their own still works.
 
     :param env: the env. Its components are replaced by stand-ins that behave the same.
     :type env: RLGym
@@ -42,6 +45,7 @@ class LabEnv:
         codec: StateCodec[Any, Any] | None = None,
         run: str = "run",
     ) -> None:
+        # RLGym.__init__ is not called: it would build a second env out of the same components.
         self.env = env
         self.run = run
         self._emit = emit
@@ -55,9 +59,62 @@ class LabEnv:
         self._last_reason: EndReason = "stopped"
         self._engine_actions: dict[Any, Any] | None = None
         self._jumping = False
+        self._warned = False
         wrap_components(env, self._intercept)
         for channel in list(self._observers):
             self._call(channel, lambda observer: observer.on_run_start(run))
+
+    def __getattr__(self, name: str) -> Any:
+        """Read what isn't defined here from the user's env: components, shared info, their own attributes."""
+        if name == "env":  # not set yet, such as in a copy being made
+            raise AttributeError(name)
+        return getattr(self.env, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in ("env", "run") or name.startswith("_"):
+            super().__setattr__(name, value)
+        else:
+            setattr(self.env, name, value)
+
+    @property
+    def agents(self) -> list[Any]:
+        """The agents of the env."""
+        return self.env.agents
+
+    @property
+    def state(self) -> Any:
+        """The state of the env."""
+        return self.env.state
+
+    @property
+    def action_spaces(self) -> dict[Any, Any]:
+        """The action space of each agent."""
+        return self.env.action_spaces
+
+    @property
+    def observation_spaces(self) -> dict[Any, Any]:
+        """The observation space of each agent."""
+        return self.env.observation_spaces
+
+    def action_space(self, agent: Any) -> Any:
+        """The action space of an agent.
+
+        :param agent: the agent.
+        :type agent: Any
+        :return: its space, in the format of the env.
+        :rtype: Any
+        """
+        return self.env.action_space(agent)
+
+    def observation_space(self, agent: Any) -> Any:
+        """The observation space of an agent.
+
+        :param agent: the agent.
+        :type agent: Any
+        :return: its space, in the format of the env.
+        :rtype: Any
+        """
+        return self.env.observation_space(agent)
 
     def reset(self) -> dict[Any, Any]:
         """Start a new episode.
@@ -70,25 +127,22 @@ class LabEnv:
         self._start_episode("reset", None, obs)
         return obs
 
-    def set_state(self, state: Any) -> dict[Any, Any]:
+    def set_state(self, desired_state: Any) -> dict[Any, Any]:
         """Jump to a state. It ends the episode and starts a new one, linked to it.
 
         The engine may not apply everything that was asked: ``env.state`` has the actual state.
 
-        :param state: the state to jump to.
-        :type state: Any
+        :param desired_state: the state to jump to.
+        :type desired_state: Any
         :return: the obs of each agent.
         :rtype: dict[Any, Any]
-        :raises RuntimeError: before the first reset, because engines have no state to change yet.
         """
-        if self._episode < 0:
-            raise RuntimeError("reset the env before setting its state")
         self._jumping = True
         try:
-            obs = self.env.set_state(state)
+            obs = self.env.set_state(desired_state)
         finally:
             self._jumping = False
-        origin = {"episode": self._episode, "t": self._t}
+        origin = {"episode": self._episode, "t": self._t} if self._episode >= 0 else None
         self._end_episode("set_state")
         self._start_episode("set_state", origin, obs)
         return obs
@@ -96,14 +150,19 @@ class LabEnv:
     def step(self, actions: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]:
         """Advance the env by one step. The episode ends when every agent is terminated or truncated.
 
+        As with any RLGym, the env can go on after that, but nothing is recorded until the next
+        reset or jump.
+
         :param actions: the action of each agent.
         :type actions: dict[Any, Any]
         :return: the obs, reward, terminated and truncated of each agent, as ``RLGym.step`` does.
         :rtype: tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]
-        :raises RuntimeError: if no episode is running.
         """
         if not self._running:
-            raise RuntimeError("no episode is running: reset the env first")
+            if not self._warned:
+                self._warned = True
+                _log.warning("the env is stepped outside an episode: this is not recorded until it is reset")
+            return self.env.step(actions)
         self._engine_actions = None
         obs, rewards, terminated, truncated = self.env.step(actions)
         self._t += 1
@@ -115,9 +174,9 @@ class LabEnv:
             self._end_episode(self._last_reason)
         return obs, rewards, terminated, truncated
 
-    def render(self) -> None:
+    def render(self) -> Any:
         """Show the current state with the env's renderer."""
-        self.env.render()
+        return self.env.render()
 
     def close(self) -> None:
         """End the episode, then close the observers and the env."""

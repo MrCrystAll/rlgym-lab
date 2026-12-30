@@ -1,6 +1,6 @@
 import copy
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from rlgym.api import (
@@ -294,8 +294,6 @@ def test_episode_ends_when_every_agent_is_done() -> None:
     assert "episode_end" not in lab.kinds  # b is still playing
     lab.env.step({"a": 0, "b": 9})
     assert lab.events[-1] == ("episode_end", {"run": "run", "episode": 0, "reason": "terminated", "length": 2})
-    with pytest.raises(RuntimeError, match="reset the env first"):
-        lab.env.step({"a": 0, "b": 0})
     lab.env.reset()
     assert lab.kinds.count("episode_end") == 1
     assert lab.of_kind("episode_start")[-1]["episode"] == 1
@@ -346,13 +344,67 @@ def test_set_state_restarts_the_time_limit() -> None:
 
 def test_set_state_after_the_end_of_an_episode() -> None:
     lab = Lab(make_env(limit=1))
-    with pytest.raises(RuntimeError, match="reset the env before"):
-        lab.env.set_state({"a": 0.0})
     lab.env.reset()
     lab.env.step({"a": 0, "b": 0})
     lab.env.set_state({"a": 0.0, "b": 0.0})
     assert [end["reason"] for end in lab.of_kind("episode_end")] == ["truncated"]
     assert lab.of_kind("episode_start")[-1]["continues_from"] == {"episode": 0, "t": 1}
+
+
+def test_set_state_before_any_reset() -> None:
+    lab = Lab(make_env())
+    assert lab.env.set_state({"a": 3.0}) == {"a": [3.0, 1]}
+    assert lab.kinds == ["episode_start", "step"]
+    (start,) = lab.of_kind("episode_start")
+    assert (start["episode"], start["started_by"], start["continues_from"]) == (0, "set_state", None)
+
+
+def test_steps_after_the_end_work_but_are_not_recorded(caplog: pytest.LogCaptureFixture) -> None:
+    lab, env = Lab(make_env(limit=1)), make_env(limit=1)
+    for each in (lab.env, env):
+        each.reset()
+        each.step({"a": 0, "b": 0})
+    recorded = len(lab.events)
+    for _ in range(3):
+        assert lab.env.step({"a": 1, "b": 0}) == env.step({"a": 1, "b": 0})
+    assert len(lab.events) == recorded
+    assert [record.message for record in caplog.records] == [
+        "the env is stepped outside an episode: this is not recorded until it is reset"
+    ]
+    lab.env.reset()
+    assert lab.kinds[-2:] == ["episode_start", "step"]
+
+
+def test_it_is_an_rlgym() -> None:
+    class Custom(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
+        level = 1
+
+        def action_space(self, agent: Any) -> Any:
+            return "custom"
+
+    env = make_env(cls=Custom)
+    lab = Lab(env).env
+    lab.reset()
+    assert isinstance(lab, RLGym)
+    assert (lab.agents, lab.state) == (["a", "b"], {"a": 1.0, "b": 1.0})
+    # What the user changed in their own class is kept.
+    assert lab.action_space("a") == "custom" and lab.action_spaces == {"a": "custom", "b": "custom"}
+    assert lab.observation_space("a") == 2 and lab.observation_spaces == {"a": 2, "b": 2}
+    assert lab.level == 1
+    lab.level = 2
+    lab.shared_info = {"steps": 7}
+    assert (cast(Any, env).level, env.shared_info) == (2, {"steps": 7})
+    lab.step({"a": 0, "b": 0})
+    assert lab.shared_info == {"steps": 8}
+    assert lab.transition_engine is env.transition_engine
+    with pytest.raises(AttributeError, match="nothing"):
+        _ = lab.nothing
+
+
+def test_every_part_of_rlgym_goes_to_the_user_env() -> None:
+    # A method RLGym adds later would otherwise run on LabEnv, and miss what the user changed.
+    public = {name for name in vars(RLGym) if not name.startswith("_")}
+    assert public <= vars(LabEnv).keys()
 
 
 def test_env_that_steps_inside_reset() -> None:
