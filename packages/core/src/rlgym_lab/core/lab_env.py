@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from functools import partial
-from typing import Any, cast, get_args, get_origin
+from typing import Any, cast
 
 from rlgym.api import RLGym
 from rlgym.api.typing import (
@@ -17,19 +17,9 @@ from rlgym.api.typing import (
     RewardType,
     StateType,
 )
+from rlgym_lab.core.channel_formats import ChannelFormats
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.components import wrap_components
-from rlgym_lab.core.formats import (
-    UNKNOWN,
-    Format,
-    common_format,
-    fill_unknown,
-    format_of,
-    format_of_type,
-    is_known,
-    merge_formats,
-    return_type,
-)
 from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
 from rlgym_lab.core.plain import describe_type, to_plain
 
@@ -87,11 +77,8 @@ class LabEnv(
         self._engine_actions: dict[AgentID, EngineActionType] | None = None
         self._jumping = False
         self._warned = False
-        self._formats: dict[str, dict[str, Format]] = {}
-        self._announced: dict[str, dict[str, Format]] = {}
-        self._declared: dict[str, dict[str, Format]] = {}  # from the types of each observer
+        self._formats = ChannelFormats(codec)
         self._not_plain: set[str] = set()  # channels already warned about
-        self._changed_type: set[str] = set()
         wrap_components(env, self._intercept)
         for channel in list(self._observers):
             self._call(channel, lambda observer: observer.on_run_start(run))
@@ -300,9 +287,9 @@ class LabEnv(
             collected = self._call(channel, partial(self._collect, channel, step))
             if collected is not None:
                 channels[channel] = collected
-        if self._formats != self._announced:
-            self._announced = dict(self._formats)
-            self._emit("channels", dict(self._formats))
+        formats = self._formats.to_announce()
+        if formats is not None:
+            self._emit("channels", formats)
         self._emit("step", {"run": self.run, "episode": self._episode, "t": self._t, "channels": channels})
 
     def _collect(self, channel: str, step: StepContext, observer: Observer) -> dict[str, dict[str, Any]] | None:
@@ -318,44 +305,8 @@ class LabEnv(
                 _log.warning("%s: %s can't be recorded without a converter, null is stored", channel, kind)
 
         values = to_plain(parts, drop)
-        self._update_format(channel, observer, values)
+        self._formats.update(channel, observer, values)
         return values
-
-    def _update_format(self, channel: str, observer: Observer, values: dict[str, dict[str, Any]]) -> None:
-        if channel not in self._declared:
-            self._declared[channel] = self._read_types(channel, observer)
-            self._formats[channel] = {
-                part: declared for part, declared in self._declared[channel].items() if is_known(declared)
-            }
-        declared, known = self._declared[channel], self._formats[channel]
-        new: dict[str, Format] = {}
-        for part, content in values.items():
-            if part in declared and is_known(declared[part]):
-                continue
-            found = common_format(map(format_of, content.values())) if part == "agents" else format_of(content)
-            new[part] = fill_unknown(declared.get(part, UNKNOWN), found)
-        if not new:
-            return
-        merged = merge_formats(cast(Format, known), cast(Format, new))
-        if merged is not None:
-            self._formats[channel] = cast(dict[str, Format], merged)
-        elif channel not in self._changed_type:
-            self._changed_type.add(channel)
-            _log.warning("%s changed type: it was announced as %s, and is now %s", channel, known, new)
-
-    def _read_types(self, channel: str, observer: Observer) -> dict[str, Format]:
-        """Read the format of each part from the return type of ``collect``, without the unused ones."""
-        try:
-            kind = return_type(observer.collect)
-            options = (kind, *get_args(kind))  # it may be "Collected[…] | None"
-            types = next((get_args(option) for option in options if get_origin(option) is Collected), ())
-            formats = {
-                part: format_of_type(item, self._codec) for part, item in zip(("agents", "global"), types, strict=False)
-            }
-        except Exception as error:
-            _log.warning("%s: the types of collect can't be read, so its values are used: %s", channel, error)
-            return {}
-        return {part: declared for part, declared in formats.items() if declared != "null"}
 
     def _call(self, channel: str, function: Callable[[Observer], Any]) -> Any:
         """Call an observer, and turn it off if it fails."""
@@ -365,8 +316,7 @@ class LabEnv(
         except Exception as error:
             _log.exception("%s failed and was turned off", channel)
             del self._observers[channel]
-            self._formats.pop(channel, None)
-            self._announced.pop(channel, None)  # probe_disabled already says it is gone
+            self._formats.remove(channel)  # probe_disabled already says it is gone
             try:
                 observer.close()
             except Exception:
