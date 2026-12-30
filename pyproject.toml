@@ -26,6 +26,7 @@ select = ["E", "F", "W", "I", "UP", "B"]
 include = ["packages"]
 pythonVersion = "3.10"
 typeCheckingMode = "strict"
+reportMissingTypeStubs = false
 
 [tool.pytest.ini_options]
 testpaths = ["packages"]
