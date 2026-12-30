@@ -1,10 +1,23 @@
 import enum
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, Optional, TypedDict, cast
 
 import numpy as np
 import pytest
-from rlgym_lab.core.formats import common_format, format_of, merge_formats
+from numpy.typing import NDArray
+from rlgym_lab.core.codec import codec_from_dataclass
+from rlgym_lab.core.formats import (
+    common_format,
+    fill_unknown,
+    format_of,
+    format_of_type,
+    is_known,
+    merge_formats,
+    return_type,
+)
+from rlgym_lab.core.observer import Collected, EncodedState
 from rlgym_lab.core.plain import NotPlainError, to_plain
+from typing_extensions import Required
 
 
 class Color(enum.IntEnum):
@@ -128,6 +141,80 @@ def test_formats(value: Any, expected: Any) -> None:
 )
 def test_merging_formats(known: Any, new: Any, expected: Any) -> None:
     assert merge_formats(known, new) == expected
+
+
+class Part(TypedDict, total=False):
+    x: float
+    y: Required[int]
+    inner: "Inner"
+
+
+class Inner(TypedDict):
+    ok: bool | None
+
+
+@dataclass
+class Position:
+    x: float
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        (type(None), "null"),
+        (bool, "bool"),
+        (float | None, "float64"),
+        (Optional[str], "str"),  # noqa: UP045
+        (int | float, "float64"),
+        (int | str, "any"),
+        (Literal["a", "b"], "str"),
+        (Annotated[int, "a note"], "int64"),
+        (dict, "map<str,any>"),
+        (dict[str, Any], "map<str,any>"),
+        (dict[str, float], "map<str,float64>"),
+        (dict[str, dict[str, int]], "map<str,map<str,int64>>"),
+        (dict[str, Inner], "map<str,any>"),
+        (list[float], "list<float64>"),
+        (tuple[int, float], "list<float64>"),
+        (tuple[bool, ...], "list<bool>"),
+        (list[Inner], "list<any>"),
+        (Part, {"x": "float64", "y": "int64", "inner": {"ok": "bool"}}),
+        (EncodedState, "codec:test/position@1"),
+        # Only the values can tell.
+        (Any, "?"),
+        (object, "?"),
+        (Any | None, "?"),
+        (list, "?"),
+        (list[Any], "?"),
+        (np.ndarray, "?"),
+        (NDArray[np.float32], "?"),
+        (np.float32, "?"),
+    ],
+)
+def test_formats_of_types(kind: Any, expected: Any) -> None:
+    assert format_of_type(kind, codec_from_dataclass(Position, "test/position")) == expected
+
+
+@pytest.mark.parametrize("kind", [Custom, set[int], dict[int, str], bytes, Position])
+def test_types_that_are_not_plain(kind: Any) -> None:
+    with pytest.raises(TypeError):
+        format_of_type(kind)
+
+
+def test_filling_what_a_type_does_not_tell() -> None:
+    declared: Any = {"a": "?", "b": "bool", "c": {"d": "?"}}
+    assert not is_known(declared) and is_known({"a": {"b": "bool"}})
+    assert fill_unknown(declared, {"a": "str", "b": "null"}) == {"a": "str", "b": "bool", "c": {"d": "null"}}
+
+
+def test_only_the_return_type_is_read() -> None:
+    # Arguments are often typed with names that only type checkers have.
+    def collect(step: "OnlyForTypeCheckers") -> "Collected[Part, None] | None": ...  # type: ignore  # noqa: F821
+
+    def untyped(step): ...  # type: ignore
+
+    assert return_type(collect) == Collected[Part, None] | None  # pyright: ignore
+    assert return_type(untyped) is None  # pyright: ignore
 
 
 def test_common_format_of_the_agents() -> None:

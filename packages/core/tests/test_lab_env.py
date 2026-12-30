@@ -1,6 +1,6 @@
 import copy
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 import pytest
 from rlgym.api import (
@@ -15,7 +15,7 @@ from rlgym.api import (
     TransitionEngine,
 )
 from rlgym_lab.core.lab_env import LabEnv
-from rlgym_lab.core.observer import EpisodeEnd, EpisodeStart, Observer, StepContext
+from rlgym_lab.core.observer import Collected, EpisodeEnd, EpisodeStart, Observer, StepContext
 from typing_extensions import assert_type
 
 # A small env where each agent has a position and moves by twice its action. Like many real engines,
@@ -188,17 +188,17 @@ class Everything(Observer):
     def on_episode_start(self, episode: EpisodeStart) -> None:
         self.calls.append(("start", episode.episode))
 
-    def collect(self, step: StepContext) -> dict[str, dict[str, Any]]:
+    def collect(self, step: StepContext) -> Collected[Any, Any]:
         self.calls.append(("collect", step.t))
         fields = ("obs", "actions", "engine_actions", "rewards", "terminated", "truncated")
         values: dict[str, dict[str, Any] | None] = {name: getattr(step, name) for name in fields}
-        return {
-            "agents": {
+        return Collected(
+            agents={
                 agent: {name: None if value is None else value.get(agent) for name, value in values.items()}
                 for agent in step.agents
             },
-            "global": {"state": dict(step.state), "shared_info": step.shared_info},
-        }
+            shared={"state": dict(step.state), "shared_info": step.shared_info},
+        )
 
     def on_episode_end(self, episode: EpisodeEnd) -> None:
         self.calls.append(("end", episode.reason))
@@ -495,11 +495,14 @@ def returns(value: Any) -> Callable[..., Any]:
         ("on_episode_start", fail, "ValueError: oops"),
         ("collect", fail, "ValueError: oops"),
         ("on_episode_end", fail, "ValueError: oops"),
-        ("collect", returns(3), 'TypeError: collect must return a dict with only "agents" and "global"'),
-        ("collect", returns({"agent": {}}), 'TypeError: collect must return a dict with only "agents" and "global"'),
-        ("collect", returns({"global": [1]}), 'TypeError: collect must return a dict under "global"'),
-        ("formats", fail, "ValueError: oops"),
-        ("collect", returns({"agents": {"z": 1}}), "ValueError: collect returned agents that aren't in the env: z"),
+        ("collect", returns({"agents": {}}), "TypeError: collect must return a Collected or None, not dict"),
+        ("collect", returns(Collected(agents=[1])), 'TypeError: the "agents" of a Collected must be a dict'),  # pyright: ignore
+        ("collect", returns(Collected(shared=1)), 'TypeError: the "shared" of a Collected must be a dict'),
+        (
+            "collect",
+            returns(Collected(agents={"z": 1})),
+            "ValueError: collect returned agents that aren't in the env: z",
+        ),
     ],
 )
 def test_broken_observer_is_turned_off_and_the_env_goes_on(method: str, replacement: Any, expected: str) -> None:
@@ -522,9 +525,9 @@ class Script(Observer):
     def __init__(self, *values: Any) -> None:
         self.values = list(values)
 
-    def collect(self, step: StepContext) -> dict[str, dict[str, Any]] | None:
+    def collect(self, step: StepContext) -> Collected[Any, Any] | None:
         value = self.values.pop(0)
-        return None if value is None else {"global": value}
+        return None if value is None else Collected(shared=value)
 
 
 def play(lab: Lab, steps: int) -> list[Any]:
@@ -568,14 +571,48 @@ def test_change_of_type_is_warned_about_once(caplog: pytest.LogCaptureFixture) -
     assert "odd changed type" in record.message
 
 
-def test_observer_gives_its_format() -> None:
-    class Declared(Script):
-        def formats(self, step: StepContext) -> dict[str, Any]:
-            return {"global": "map<str,any>"}
+class Values(TypedDict):
+    seen: Any
+    hits: dict[str, int]
 
-    lab = Lab(make_env(), odd=Declared({"x": 1}, {"y": "text"}))
+
+def test_format_comes_from_the_return_type(caplog: pytest.LogCaptureFixture) -> None:
+    class Typed(Script):
+        def collect(self, step: StepContext) -> Collected[None, Values] | None:
+            return super().collect(step)
+
+    lab = Lab(make_env(), typed=Typed({"seen": None, "hits": {"a": 1}}, {"seen": 1, "hits": {"b": 1}}))
     play(lab, 1)
-    assert lab.formats == [{"odd": {"global": "map<str,any>"}}]
+    # The keys of a declared dict may change, and Any is found from the values.
+    assert lab.formats == [
+        {"typed": {"global": {"seen": "null", "hits": "map<str,int64>"}}},
+        {"typed": {"global": {"seen": "int64", "hits": "map<str,int64>"}}},
+    ]
+    assert caplog.records == []
+
+
+def test_declared_values_are_announced_before_they_are_seen() -> None:
+    class Late(Observer):
+        def collect(self, step: StepContext) -> Collected[bool, dict[str, float]]:
+            return Collected(shared={"x": 0.5}) if step.t == 0 else Collected(agents={"a": True})
+
+    lab = Lab(make_env(), late=Late())
+    play(lab, 1)
+    assert lab.formats == [{"late": {"agents": "bool", "global": "map<str,float64>"}}]
+
+
+def test_types_that_can_not_be_read(caplog: pytest.LogCaptureFixture) -> None:
+    class Hidden(Script):
+        def collect(self, step: StepContext) -> Any:
+            return super().collect(step)
+
+    Hidden.collect.__annotations__["return"] = "Collected[None, OnlyForTypeCheckers]"
+    lab = Lab(make_env(), hidden=Hidden({"x": 1}, {"x": 2}))
+    play(lab, 1)
+    assert lab.formats == [{"hidden": {"global": {"x": "int64"}}}]
+    (record,) = caplog.records
+    assert "hidden: the types of collect can't be read" in record.message
+    assert "OnlyForTypeCheckers" in record.message
 
 
 def test_values_that_are_not_plain_become_null(caplog: pytest.LogCaptureFixture) -> None:

@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from functools import partial
-from typing import Any, cast
+from typing import Any, cast, get_args, get_origin
 
 from rlgym.api import RLGym
 from rlgym.api.typing import (
@@ -19,8 +19,18 @@ from rlgym.api.typing import (
 )
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.components import wrap_components
-from rlgym_lab.core.formats import Format, common_format, format_of, merge_formats
-from rlgym_lab.core.observer import EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
+from rlgym_lab.core.formats import (
+    UNKNOWN,
+    Format,
+    common_format,
+    fill_unknown,
+    format_of,
+    format_of_type,
+    is_known,
+    merge_formats,
+    return_type,
+)
+from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
 from rlgym_lab.core.plain import describe_type, to_plain
 
 _log = logging.getLogger(__name__)
@@ -79,7 +89,7 @@ class LabEnv(
         self._warned = False
         self._formats: dict[str, dict[str, Format]] = {}
         self._announced: dict[str, dict[str, Format]] = {}
-        self._declared: set[str] = set()  # channels whose observer gave the format
+        self._declared: dict[str, dict[str, Format]] = {}  # from the types of each observer
         self._not_plain: set[str] = set()  # channels already warned about
         self._changed_type: set[str] = set()
         wrap_components(env, self._intercept)
@@ -299,45 +309,53 @@ class LabEnv(
         collected: Any = observer.collect(step)
         if collected is None:
             return None
-        if not isinstance(collected, dict):
-            raise TypeError('collect must return a dict with only "agents" and "global"')
-        _check(cast(dict[Any, Any], collected), step)
+        parts = _parts(collected, step)
 
         def drop(value: Any) -> None:
             if channel not in self._not_plain:
                 self._not_plain.add(channel)
-                _log.warning(
-                    "%s: %s can't be recorded without a converter, null is stored", channel, describe_type(value)
-                )
+                kind = describe_type(value)
+                _log.warning("%s: %s can't be recorded without a converter, null is stored", channel, kind)
 
-        values = to_plain(collected, drop)
-        self._update_format(channel, observer, step, values)
+        values = to_plain(parts, drop)
+        self._update_format(channel, observer, values)
         return values
 
-    def _update_format(
-        self, channel: str, observer: Observer, step: StepContext, values: dict[str, dict[str, Any]]
-    ) -> None:
-        if channel in self._declared:
-            return
-        known = self._formats.get(channel)
-        if known is None:
-            declared = observer.formats(step)
-            if declared is not None:
-                self._declared.add(channel)
-                self._formats[channel] = declared
-                return
-            known = {}
+    def _update_format(self, channel: str, observer: Observer, values: dict[str, dict[str, Any]]) -> None:
+        if channel not in self._declared:
+            self._declared[channel] = self._read_types(channel, observer)
+            self._formats[channel] = {
+                part: declared for part, declared in self._declared[channel].items() if is_known(declared)
+            }
+        declared, known = self._declared[channel], self._formats[channel]
         new: dict[str, Format] = {}
-        if "agents" in values:
-            new["agents"] = common_format(map(format_of, values["agents"].values()))
-        if "global" in values:
-            new["global"] = format_of(values["global"])
+        for part, content in values.items():
+            if part in declared and is_known(declared[part]):
+                continue
+            found = common_format(map(format_of, content.values())) if part == "agents" else format_of(content)
+            new[part] = fill_unknown(declared.get(part, UNKNOWN), found)
+        if not new:
+            return
         merged = merge_formats(cast(Format, known), cast(Format, new))
         if merged is not None:
             self._formats[channel] = cast(dict[str, Format], merged)
         elif channel not in self._changed_type:
             self._changed_type.add(channel)
             _log.warning("%s changed type: it was announced as %s, and is now %s", channel, known, new)
+
+    def _read_types(self, channel: str, observer: Observer) -> dict[str, Format]:
+        """Read the format of each part from the return type of ``collect``, without the unused ones."""
+        try:
+            kind = return_type(observer.collect)
+            options = (kind, *get_args(kind))  # it may be "Collected[…] | None"
+            types = next((get_args(option) for option in options if get_origin(option) is Collected), ())
+            formats = {
+                part: format_of_type(item, self._codec) for part, item in zip(("agents", "global"), types, strict=False)
+            }
+        except Exception as error:
+            _log.warning("%s: the types of collect can't be read, so its values are used: %s", channel, error)
+            return {}
+        return {part: declared for part, declared in formats.items() if declared != "null"}
 
     def _call(self, channel: str, function: Callable[[Observer], Any]) -> Any:
         """Call an observer, and turn it off if it fails."""
@@ -371,12 +389,15 @@ class LabEnv(
         return None if values is None else {self._key(agent): value for agent, value in values.items()}
 
 
-def _check(collected: dict[Any, Any], step: StepContext) -> None:
-    if not collected.keys() <= {"agents", "global"}:
-        raise TypeError('collect must return a dict with only "agents" and "global"')
-    for part, values in collected.items():
-        if not isinstance(values, dict):
-            raise TypeError(f'collect must return a dict under "{part}"')
-    unknown = [agent for agent in collected.get("agents", {}) if agent not in step.agents]
+def _parts(collected: Any, step: StepContext) -> dict[str, dict[str, Any]]:
+    if not isinstance(collected, Collected):
+        raise TypeError(f"collect must return a Collected or None, not {type(collected).__name__}")
+    values = cast(Collected[Any, Any], collected)
+    parts: dict[str, Any] = {"agents": values.agents, "global": values.shared}
+    for name, part in (("agents", values.agents), ("shared", values.shared)):
+        if part is not None and not isinstance(part, dict):
+            raise TypeError(f'the "{name}" of a Collected must be a dict')
+    unknown = [agent for agent in values.agents or {} if agent not in step.agents]
     if unknown:
         raise ValueError(f"collect returned agents that aren't in the env: {', '.join(map(str, unknown))}")
+    return {name: part for name, part in parts.items() if part is not None}

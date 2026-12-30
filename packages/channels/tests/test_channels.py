@@ -190,6 +190,7 @@ def test_formats(caplog: pytest.LogCaptureFixture) -> None:
             lab.env.step({BLUE: 4, ORANGE: 2})
     first, second = lab.of_kind("channels")
     assert list(first) == list(second)
+    assert first["core.done"] == second["core.done"]  # known from its types, before the first step
     assert second == {
         "core.state": {"global": {"state": "codec:test/state@1"}},
         "core.obs": {"agents": "nd:float32[3]"},
@@ -197,7 +198,7 @@ def test_formats(caplog: pytest.LogCaptureFixture) -> None:
         "core.rewards": {"agents": "float64"},
         "core.done": {"agents": {"terminated": "bool", "truncated": "bool"}},
         "core.reward_components": {"agents": "map<str,float64>"},
-        "core.shared_info": {"global": "any"},
+        "core.shared_info": {"global": "map<str,any>"},
     }
     assert caplog.records == []
 
