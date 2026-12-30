@@ -98,8 +98,9 @@ class StateCodec(ABC, Generic[StateT, ModelT]):
     def load(self, data: Mapping[str, Any]) -> StateT:
         """Check plain data and turn it back into a state.
 
-        Nothing is converted or ignored in silence: text is not a number, and an unknown field is
-        an error.
+        An unknown field is an error, so a misspelled one is never ignored. Otherwise the model
+        decides: by default pydantic reads ``"5"`` as a number, and ``strict=True`` in the model's
+        config refuses it.
 
         :param data: what :meth:`dump` returned, perhaps edited.
         :type data: Mapping[str, Any]
@@ -107,10 +108,10 @@ class StateCodec(ABC, Generic[StateT, ModelT]):
         :rtype: StateT
         :raises InvalidStateError: if the data doesn't fit the model.
         """
-        # Through JSON, because pydantic's strict mode otherwise refuses a dict where a dataclass is
-        # expected, and a list where a tuple is.
+        # Through JSON, because a strict model otherwise refuses a list where a tuple is expected, and
+        # a dict where a dataclass is.
         try:
-            model = self._adapter.validate_json(json.dumps(data), strict=True, extra="forbid")
+            model = self._adapter.validate_json(json.dumps(data), extra="forbid")
         except ValidationError as error:
             raise InvalidStateError(describe_errors(error)) from error
         return self.decode(model)

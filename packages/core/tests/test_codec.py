@@ -61,7 +61,7 @@ def test_data_does_not_follow_the_state() -> None:
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        ({"tick": "3"}, "tick: Input should be a valid integer"),
+        ({"tick": 1.5}, "tick: Input should be a valid integer, got a number with a fractional part"),
         ({"cars": {"blue-0": {"team": 0}}}, "cars.blue-0.x: is missing"),
         ({"position": [1.0]}, "position[1]: is missing"),
         ({"ball": 1}, "ball: is not a known name"),
@@ -149,9 +149,9 @@ def test_codec_with_its_own_model() -> None:
     assert vars(lander.load(data)) == data
     assert lander.schema()["properties"]["angle"]["x-unit"] == "rad"
     with pytest.raises(InvalidStateError) as error:
-        lander.load({"angle": "0.5", "speed": -1.0, "sped": 1})
+        lander.load({"angle": "half", "speed": -1.0, "sped": 1})
     assert error.value.reasons == [
-        "angle: Input should be a valid number",
+        "angle: Input should be a valid number, unable to parse string as a number",
         "speed: can't be negative",
         "sped: is not a known name",
     ]

@@ -26,7 +26,7 @@ What the core does with it:
 | Method | Result |
 |---|---|
 | `dump(state) → dict` | plain values only: numbers, bools, strings, nested dicts / lists. It shares nothing with the state, because many engines change the same object at every step |
-| `load(dict) → state` | checks the dict first, before every `set_state` / `alter_state`. A value of the wrong type or an unknown field is an error, never converted or ignored. Every problem is reported, with the name of its field |
+| `load(dict) → state` | checks the dict first, before every `set_state` / `alter_state`. An unknown field is an error, so a misspelled one is never ignored. Otherwise the model decides what is valid: `strict=True` in its config also refuses text where a number is expected. Every problem is reported, with the name of its field |
 | `schema() → JSON Schema` | type, unit, range, read-only and group of every field, for the state setter's form and the docs |
 
 **Arrays in a state are lists.** `decode` turns them back into arrays. State vectors are short, so this costs nothing. Obs and actions don't go through the codec and stay arrays.
@@ -114,6 +114,31 @@ The UI's form works from the types alone (numbers, vectors, bools). Hints (units
 
 Write a codec with its own model when the dataclass:
 
-- holds numpy arrays, numpy numbers other than `float64`, or live objects such as a physics world
+- holds live objects such as a physics world, or numpy numbers other than `float64`
+- holds numpy arrays, unless their type hints say how to read and write them (below)
 - has fields its `__init__` doesn't take (`init=False`): they can be recorded, but `load` refuses them
 - belongs to another package and needs hints or validators
+
+## Numpy values
+
+In a model, convert them before pydantic reads them:
+
+```python
+def to_python(value):
+    return value.tolist() if isinstance(value, (np.ndarray, np.generic)) else value
+
+
+Vector = Annotated[tuple[float, float, float], BeforeValidator(to_python)]
+```
+
+In a dataclass that keeps its arrays, the type hint says how to read and write them:
+
+```python
+Grid = Annotated[
+    np.ndarray,
+    PlainValidator(lambda value: np.array(value, np.float32), json_schema_input_type=list[list[float]]),
+    PlainSerializer(to_python, return_type=list[list[float]]),
+]
+```
+
+`float32` values come back identical, because a Python float holds each of them exactly.
