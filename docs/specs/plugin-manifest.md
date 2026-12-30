@@ -32,7 +32,14 @@ Version, authors and license come from pip metadata and are never written in the
 | `[policy_format]` | policy formats | format name, loader `entry`, exporters |
 | `[settings]`, `[mcp]` | later | reserved names, not in v0 |
 
-Plugin ids may not start with `core.`.
+## Rules
+
+A plugin that breaks one of these is listed as *incompatible*, with the reason.
+
+- **Plugin ids** use lowercase letters and digits, separated by `-`, `_` or `.`, because they appear in web addresses and capability names. `core` and ids starting with `core.` are reserved for the built-in channels and topics.
+- **Unknown names are errors**, for sections and for keys, so a misspelled `requires` is never ignored. The `core` range is checked first: a manifest written for a newer core is reported as needing that version.
+- **A section can only be used by the kinds of plugin listed above.** For example, `[backend]` in an env adapter is an error.
+- **Plugins may not depend on each other in a loop.** Dependencies in `requires`, `any_of` and `optional` all count, because providers' processors run first and a loop has no valid order. See [Capabilities](capabilities.md#dependencies-between-modules).
 
 ## Module UIs
 
