@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from rlgym_lab.core.codec import StateCodec
+from rlgym_lab.core.formats import Format
 
 StartedBy = Literal["reset", "set_state"]
 EndReason = Literal["terminated", "truncated", "set_state", "stopped"]
@@ -57,6 +58,8 @@ class StepContext:
     :param episode: the episode's index in the run.
     :param t: the step's index in the episode.
     :param agents: the agents present after the step.
+    :param agent_ids: the id RLGym uses for each agent, which may not be text. Values the env itself
+        stores by agent, such as in ``shared_info``, use it.
     :param state: the env's state after the step. The engine may change it at the next one.
     :param codec: what turns the state into plain data, or None if the env has no codec.
     :param obs: the obs built from this state.
@@ -72,6 +75,7 @@ class StepContext:
     episode: int
     t: int
     agents: list[str]
+    agent_ids: dict[str, Any]
     state: Any
     codec: StateCodec[Any, Any] | None
     obs: dict[str, Any]
@@ -111,6 +115,20 @@ class Observer:
         :return: plain values, with the ones of each agent under ``agents`` and the others under
             ``global``. None to record nothing.
         :rtype: dict[str, dict[str, Any]] | None
+        """
+        return None
+
+    def formats(self, step: StepContext) -> dict[str, Format] | None:
+        """Say what :meth:`collect` returns, when its values can't tell. Called once, after the first ones.
+
+        It is only needed for dicts whose keys change (``map<str,float64>``), values of any type
+        (``any``) and states (``codec:<id>@<version>``).
+
+        :param step: the first step that was collected.
+        :type step: StepContext
+        :return: the format of one agent's values under ``agents`` and of the others under
+            ``global``. None to let the lab find them, and warn if they change.
+        :rtype: dict[str, Format] | None
         """
         return None
 
