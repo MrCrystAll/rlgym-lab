@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal, TypeAlias, TypeVar, Union, cast, get
 
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.plain import is_array
-from typing_extensions import NotRequired, Required, TypeAliasType, get_type_hints, is_typeddict
+from typing_extensions import NotRequired, Required, get_type_hints, is_typeddict
 
 Format: TypeAlias = Union[str, dict[str, "Format"]]  # noqa: UP007 - "str | …" fails at runtime with a name in quotes
 
@@ -145,7 +145,7 @@ def format_of_type(kind: Any, codec: StateCodec[Any, Any] | None = None) -> Form
         return _NAMES[kind]
     if kind in (Any, object) or isinstance(kind, TypeVar) or _is_from_numpy(kind) or _is_from_numpy(origin):
         return UNKNOWN
-    if isinstance(kind, TypeAliasType):
+    if hasattr(kind, "__value__"):  # "type X = …". Its class isn't the same in typing and typing_extensions
         return format_of_type(kind.__value__, codec)
     if origin is Annotated:
         if STATE in args[1:]:

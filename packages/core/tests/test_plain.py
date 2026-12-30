@@ -1,4 +1,6 @@
 import enum
+import sys
+import typing
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Optional, TypedDict, cast
 
@@ -17,7 +19,7 @@ from rlgym_lab.core.formats import (
 )
 from rlgym_lab.core.observer import Collected, EncodedState
 from rlgym_lab.core.plain import NotPlainError, to_plain
-from typing_extensions import Required
+from typing_extensions import Required, TypeAliasType
 
 
 class Color(enum.IntEnum):
@@ -199,6 +201,18 @@ def test_formats_of_types(kind: Any, expected: Any) -> None:
 def test_types_that_are_not_plain(kind: Any) -> None:
     with pytest.raises(TypeError):
         format_of_type(kind)
+
+
+Alias = TypeAliasType("Alias", dict[str, float])
+ALIASES: list[Any] = [Alias]
+if sys.version_info >= (3, 12):
+    BuiltIn = typing.TypeAliasType("BuiltIn", dict[str, float])  # what "type BuiltIn = …" makes
+    ALIASES.append(BuiltIn)
+
+
+@pytest.mark.parametrize("alias", ALIASES)
+def test_type_aliases(alias: Any) -> None:
+    assert format_of_type(alias) == "map<str,float64>"
 
 
 def test_filling_what_a_type_does_not_tell() -> None:
