@@ -10,7 +10,7 @@ readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.21", "packaging>=22", "pydantic>=2.7", "tomli>=2; python_version < '3.11'"]
+dependencies = ["packaging>=22", "pydantic>=2.12", "tomli>=2; python_version < '3.11'"]
 
 [project.urls]
 Repository = "https://github.com/MrCrystAll/rlgym-lab"
