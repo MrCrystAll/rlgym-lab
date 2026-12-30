@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           uv venv wheel-env
-          uv pip install --python wheel-env pytest tomli wheels/*.whl
+          uv pip install --python wheel-env numpy pytest tomli wheels/*.whl
           uv run --no-project --python wheel-env pytest
 
   frontend:

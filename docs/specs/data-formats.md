@@ -1,6 +1,6 @@
 # Data formats by example
 
-Every message of one sandbox session: a 1v1 Rocket League match where a human plays orange and a **touch tracker** module counts ball touches. msgpack is shown as JSON.
+Every message of one sandbox session: a 1v1 Rocket League match where a human plays orange and a **touch tracker** module counts ball touches. msgpack is shown as JSON, and the two frames of an event (envelope, then `payload`) as one object.
 
 The obs, action, engine action and reward formats below are **this env's**. RLGym leaves these types open, so another env can have different shapes, dicts or something else; the `channels` event announces the actual formats.
 

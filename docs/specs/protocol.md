@@ -10,6 +10,8 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 
 `v` protocol version · `kind` · `session` · `env` · `seq` (per env, so gaps are detected) · `time` · `payload`
 
+**A message is two ZMQ frames,** each encoded with msgpack: the envelope without its `payload`, then the payload. The recorder can then write the payload's bytes without decoding them. The examples show both as one object.
+
 **Versioning:** `hello` carries the protocol version; a major mismatch is refused with a clear message.
 
 ## Events (env → server, PUSH / PULL)
@@ -40,13 +42,15 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 
 `set_state` and `alter_state` reply with the state the engine actually applied.
 
-Reply: `{id, ok, result | error}`. Errors: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `timeout`.
+Reply: `{id, ok, result | error}`. Errors: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `no_actions`, `timeout`.
 
 **Flow control:** sandbox and replay never drop events (the env waits). Live mode, later, drops events and reports how many.
 
 ## Starting a sandbox
 
 The user points to an **env factory** (`my_bot.env:build_env`, like RLGym-Learn's build function). The server runs it in a child process with the chosen interpreter.
+
+**Who chooses the actions.** RLGym needs an action for every agent at each step. The user can give an **action function** next to the env factory (`my_bot.env:choose_actions`). It receives the agents and their obs, `{agent: obs}`, and returns `{agent: action}`, in the format the env's action parser expects. Without one, the env can be reset, have its state set and be rendered, but `step` and `resume` answer `no_actions`. Policies will be another way to choose them, in a later phase.
 
 The user can also give **converters** for custom types, as pairs of type and converter (`my_bot.types:MyAction` → `my_bot.convert:ActionConverter`). They win over those from plugins. If two plugins convert the same type, neither is used until the user picks one. See [ADR 018](../adr/018-value-converters.md).
 

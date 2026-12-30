@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal, cast
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from pydantic import AfterValidator, BaseModel, ConfigDict, StrictInt, ValidationError, model_validator
 from rlgym_lab.core.capabilities import Capability, check_capability, check_offer
+from rlgym_lab.core.errors import describe_errors
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -140,6 +141,13 @@ class UiSection(_Section):
     title: str = ""
 
 
+class AdapterSection(_Section):
+    """``[adapter]``: the state an env adapter handles, and what returns its codec."""
+
+    state_type: Entry
+    entry: Entry
+
+
 class ConverterSection(_Section):
     """``[[converters]]``: turns values of one type into plain data."""
 
@@ -166,8 +174,7 @@ _KINDS = {
 class Manifest(_Section):
     """A whole ``rlgym_lab.toml``.
 
-    ``adapter`` and ``policy_format`` are kept as written: the code that uses them will define
-    their fields.
+    ``policy_format`` is kept as written: the code that uses it will define its fields.
     """
 
     plugin: PluginSection
@@ -178,7 +185,7 @@ class Manifest(_Section):
     observers: list[ObserverSection] = []
     controllers: list[ControllerSection] = []
     ui: UiSection | None = None
-    adapter: dict[str, Any] | None = None
+    adapter: AdapterSection | None = None
     converters: list[ConverterSection] = []
     policy_format: dict[str, Any] | None = None
 
@@ -238,7 +245,7 @@ def parse_manifest(text: str, core_version: str) -> Manifest:
     try:
         return Manifest.model_validate(data)
     except ValidationError as error:
-        raise ManifestError([_describe(item["loc"], item["type"], item["msg"]) for item in error.errors()]) from error
+        raise ManifestError([f"{MANIFEST}: {problem}" for problem in describe_errors(error)]) from error
 
 
 def _core_range(data: dict[str, Any]) -> SpecifierSet | None:
@@ -248,11 +255,3 @@ def _core_range(data: dict[str, Any]) -> SpecifierSet | None:
         return SpecifierSet(value) if isinstance(value, str) else None
     except InvalidSpecifier:
         return None  # reported with the other errors
-
-
-def _describe(location: tuple[int | str, ...], kind: str, message: str) -> str:
-    where = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in location).lstrip(".")
-    message = {"missing": "is missing", "extra_forbidden": "is not a known name"}.get(
-        kind, message.removeprefix("Value error, ")
-    )
-    return f"{MANIFEST}: {where}: {message}" if where else f"{MANIFEST}: {message}"

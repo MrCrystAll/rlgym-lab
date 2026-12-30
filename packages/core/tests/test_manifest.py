@@ -23,7 +23,7 @@ def reasons(text: str, core_version: str = "0.1.0") -> str:
 def test_examples_of_the_spec_are_valid() -> None:
     blocks = re.findall(r"```toml\n(.*?)```", SPEC.read_text("utf-8"), re.DOTALL)
     examples = {manifest.plugin.id: manifest for manifest in map(parse, blocks[1:])}  # the first is a pyproject.toml
-    assert set(examples) == {"state-setter", "my-env", "human-player"}
+    assert set(examples) == {"state-setter", "cartpole", "my-env", "human-player"}
     assert examples["state-setter"].offers == [Capability("ui", "state-setter/editor", 1)]
 
 
@@ -47,6 +47,7 @@ def test_examples_of_the_spec_are_valid() -> None:
         (MODULE + '[[observers]]\nid = "x"\nentry = "a:X"\n' * 2, "[[observers]] have the same id"),
         (MODULE + "[settings]", "[settings] is reserved"),
         (MODULE + "[[converters]]\nid = 'x'\nversion = 1\ntype = 'a:T'\nentry = 'a:C'", 'for the kind "adapter"'),
+        (ADAPTER + '[adapter]\nentry = "a:codec"', "adapter.state_type: is missing"),
         (ADAPTER + '[backend]\nentry = "a:create"', 'for the kind "module"'),
     ],
 )
