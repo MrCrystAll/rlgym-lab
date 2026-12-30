@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Generic, Literal, TypeAlias, TypeVar
 
 from rlgym_lab.core.codec import StateCodec
-from rlgym_lab.core.formats import STATE
+from rlgym_lab.core.formats import ACTION, ENGINE_ACTION, OBS, REWARD, STATE
 
 StartedBy = Literal["reset", "set_state"]
 EndReason = Literal["terminated", "truncated", "set_state", "stopped"]
@@ -17,6 +17,18 @@ SharedValues = TypeVar("SharedValues")
 
 EncodedState: TypeAlias = Annotated[dict[str, Any], STATE]
 """The type of a state encoded by the env's codec, such as ``step.codec.dump(step.state)``."""
+
+EnvObs: TypeAlias = Annotated[Any, OBS]
+"""The type of an agent's obs, which depends on the env. The lab reads it from the obs builder."""
+
+EnvAction: TypeAlias = Annotated[Any, ACTION]
+"""The type of what the policy chose for an agent. The lab reads it from the action parser."""
+
+EnvEngineAction: TypeAlias = Annotated[Any, ENGINE_ACTION]
+"""The type of what the action parser made for an agent. The lab reads it from the action parser."""
+
+EnvReward: TypeAlias = Annotated[Any, REWARD]
+"""The type of an agent's reward, which depends on the env. The lab reads it from the reward function."""
 
 
 @dataclass

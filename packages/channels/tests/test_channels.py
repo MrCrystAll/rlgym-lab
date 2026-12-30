@@ -203,6 +203,41 @@ def test_formats(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.records == []
 
 
+class TypedReward(Reward):
+    """Declares float, but may give something else, as Python allows."""
+
+    value: Any = 1
+
+    def get_rewards(self, agents: list[Any], *args: Any) -> dict[Any, float]:  # pyright: ignore
+        return {agent: self.value for agent in agents}
+
+
+def announced_rewards(reward: Any) -> list[Any]:
+    env = make_env()
+    env.reward_fn = reward
+    lab = Lab(env)
+    lab.env.reset()
+    for _ in range(2):
+        lab.env.step({BLUE: 4, ORANGE: 2})
+    return [formats["core.rewards"]["agents"] for formats in lab.of_kind("channels")]
+
+
+def test_types_of_the_env_come_first(caplog: pytest.LogCaptureFixture) -> None:
+    # The values are all 1: they would say int64, and only from t = 1.
+    assert announced_rewards(TypedReward()) == ["float64", "float64"]
+    assert caplog.records == []
+
+
+def test_values_win_over_wrong_types(caplog: pytest.LogCaptureFixture) -> None:
+    reward = TypedReward()
+    reward.value = "good"
+    assert announced_rewards(reward) == ["float64", "str"]
+    (record,) = caplog.records
+    assert record.message == (
+        "core.rewards: the types of the env say {'agents': 'float64'}, but its values are {'agents': 'str'}"
+    )
+
+
 def test_env_without_codec_or_reward_components() -> None:
     env = make_env()
     env.reward_fn.get_rewards = lambda agents, *_: dict.fromkeys(agents, 0.0)  # pyright: ignore

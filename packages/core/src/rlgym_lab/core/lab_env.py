@@ -20,6 +20,7 @@ from rlgym.api.typing import (
 from rlgym_lab.core.channel_formats import ChannelFormats
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.components import wrap_components
+from rlgym_lab.core.env_types import read_env_types
 from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
 from rlgym_lab.core.plain import describe_type, to_plain
 
@@ -77,7 +78,7 @@ class LabEnv(
         self._engine_actions: dict[AgentID, EngineActionType] | None = None
         self._jumping = False
         self._warned = False
-        self._formats = ChannelFormats(codec)
+        self._formats = ChannelFormats(codec, read_env_types(env))
         self._not_plain: set[str] = set()  # channels already warned about
         wrap_components(env, self._intercept)
         for channel in list(self._observers):
