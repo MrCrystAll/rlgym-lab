@@ -16,7 +16,7 @@ The obs, action, engine action and reward formats below are **this env's**. RLGy
 }
 ```
 
-## 2. `channels` event (once, then whenever a new channel appears)
+## 2. `channels` event (before the first step, then again whenever a channel appears or its format gets more precise)
 
 ```json
 {

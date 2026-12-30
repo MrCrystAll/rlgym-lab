@@ -17,7 +17,9 @@ Hooks, all no-op by default: run start, episode start, episode end, close.
 
 ## The step context (given to *collect*)
 
-agents · the state + the env's codec · obs · policy actions · engine actions · rewards · terminated / truncated · shared_info · control (what controllers changed).
+agents + their RLGym ids · the state + the env's codec · obs · policy actions · engine actions · rewards · terminated / truncated · shared_info · control (what controllers changed).
+
+Agents are named by their text keys everywhere in the context, except in `shared_info`: the env fills it, so it uses RLGym's own ids, which may not be text. `agent_ids` gives the RLGym id of each agent, e.g. to read `shared_info["Rewards"]`.
 
 The built-in `core.*` channels are written using only this context. If one of them can't be, the API is missing something.
 
@@ -25,8 +27,22 @@ The built-in `core.*` channels are written using only this context. If one of th
 
 - Return **plain values only**: numbers, bools, strings, numpy arrays, nested dicts / lists of those. Anything complex goes through a codec.
 - Per-agent values go under `agents`, keyed by the agent keys from `hello`; the rest under `global`.
-- The format is inferred from the first step and announced once (`channels` event). A later change of **type** logs a warning; a change of size doesn't, since some envs do it normally (e.g. obs that grow with the number of players).
+- The format is inferred from the values and announced (`channels` event), unless the observer [gives it](#formats). A later change of **type** logs a warning; a change of size doesn't, since some envs do it normally (e.g. obs that grow with the number of players).
 - Keep it cheap: it runs every step, in the env. Small computations (a touch flag) are fine; aggregation belongs in *process*.
+
+## Formats
+
+| Format | Values |
+|---|---|
+| `bool`, `int64`, `float64`, `str` | one value |
+| `nd:float32[92]` | an array, with its type and shape |
+| `list<float64>` | a list |
+| a dict of formats | a dict whose keys stay the same |
+| `null` | only null so far |
+| `map<str,float64>`, `codec:<id>@<version>`, `any` | a dict whose keys change, a state, anything. Values can't show these, so the observer gives them |
+
+- An observer gives its format with the optional `formats` method, called once, after its first values. It returns `{agents, global}`, with one format for all agents. The lab then doesn't look for type changes in that channel.
+- **A format is announced again when it gets more precise.** At `t = 0`, actions and rewards are still `null`, so theirs comes with the first real step. Integers that become floats also count as more precise, not as a change of type.
 
 ## Rules for every observer
 
