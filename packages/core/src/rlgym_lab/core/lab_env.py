@@ -1,0 +1,249 @@
+"""Runs a user's ``RLGym``, tracks its episodes and lets observers see every step (ADR 008)."""
+
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
+from typing import Any, cast
+
+from rlgym.api import RLGym
+from rlgym_lab.core.codec import StateCodec
+from rlgym_lab.core.components import wrap_components
+from rlgym_lab.core.observer import EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
+
+_log = logging.getLogger(__name__)
+
+Emit = Callable[[str, dict[str, Any]], None]
+"""Receives each event's kind and payload, described in ``docs/specs/protocol.md``.
+
+It must encode or copy the payload before it returns: the env may reuse the same objects at the next step.
+"""
+
+
+class LabEnv:
+    """A user's env, seen by the lab. The user changes nothing in how they build it.
+
+    :param env: the env. Its components are replaced by stand-ins that behave the same.
+    :type env: RLGym
+    :param emit: receives the events.
+    :type emit: Emit
+    :param observers: the observers, by the name of their channel.
+    :type observers: Mapping[str, Observer] | None
+    :param codec: the codec of the env's state, if there is one.
+    :type codec: StateCodec | None
+    :param run: the run's id.
+    :type run: str
+    """
+
+    def __init__(
+        self,
+        env: RLGym[Any, Any, Any, Any, Any, Any, Any, Any],
+        emit: Emit,
+        observers: Mapping[str, Observer] | None = None,
+        codec: StateCodec[Any, Any] | None = None,
+        run: str = "run",
+    ) -> None:
+        self.env = env
+        self.run = run
+        self._emit = emit
+        self._observers = dict(observers or {})
+        self._codec = codec
+        self._keys: dict[Any, str] = {}
+        self._agents: list[str] = []
+        self._episode = -1
+        self._t = 0
+        self._running = False
+        self._last_reason: EndReason = "stopped"
+        self._engine_actions: dict[Any, Any] | None = None
+        self._jumping = False
+        wrap_components(env, self._intercept)
+        for channel in list(self._observers):
+            self._call(channel, lambda observer: observer.on_run_start(run))
+
+    def reset(self) -> dict[Any, Any]:
+        """Start a new episode.
+
+        :return: the obs of each agent.
+        :rtype: dict[Any, Any]
+        """
+        obs = self.env.reset()
+        self._end_episode(self._last_reason)
+        self._start_episode("reset", None, obs)
+        return obs
+
+    def set_state(self, state: Any) -> dict[Any, Any]:
+        """Jump to a state. It ends the episode and starts a new one, linked to it.
+
+        The engine may not apply everything that was asked: ``env.state`` has the actual state.
+
+        :param state: the state to jump to.
+        :type state: Any
+        :return: the obs of each agent.
+        :rtype: dict[Any, Any]
+        :raises RuntimeError: before the first reset, because engines have no state to change yet.
+        """
+        if self._episode < 0:
+            raise RuntimeError("reset the env before setting its state")
+        self._jumping = True
+        try:
+            obs = self.env.set_state(state)
+        finally:
+            self._jumping = False
+        origin = {"episode": self._episode, "t": self._t}
+        self._end_episode("set_state")
+        self._start_episode("set_state", origin, obs)
+        return obs
+
+    def step(self, actions: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]:
+        """Advance the env by one step. The episode ends when every agent is terminated or truncated.
+
+        :param actions: the action of each agent.
+        :type actions: dict[Any, Any]
+        :return: the obs, reward, terminated and truncated of each agent, as ``RLGym.step`` does.
+        :rtype: tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]
+        :raises RuntimeError: if no episode is running.
+        """
+        if not self._running:
+            raise RuntimeError("no episode is running: reset the env first")
+        self._engine_actions = None
+        obs, rewards, terminated, truncated = self.env.step(actions)
+        self._t += 1
+        done: EndReason = "truncated" if any(truncated.values()) else "stopped"
+        self._last_reason = "terminated" if any(terminated.values()) else done
+        self._update_agents()
+        self._observe(obs, actions, rewards, terminated, truncated)
+        if all(terminated.get(agent) or truncated.get(agent) for agent in {*terminated, *truncated}):
+            self._end_episode(self._last_reason)
+        return obs, rewards, terminated, truncated
+
+    def render(self) -> None:
+        """Show the current state with the env's renderer."""
+        self.env.render()
+
+    def close(self) -> None:
+        """End the episode, then close the observers and the env."""
+        self._end_episode(self._last_reason)
+        for channel in list(self._observers):
+            self._call(channel, lambda observer: observer.close())
+        self._observers.clear()
+        self.env.close()
+
+    def _intercept(self, component: str, method: str, call: Callable[[], Any]) -> Any:
+        if self._jumping and (component, method) == ("obs_builder", "build_obs"):
+            # A jump starts an episode, but RLGym.set_state doesn't reset the components: a time
+            # limit would keep counting. This is the moment reset() does it, before the obs.
+            self._jumping = False
+            self._reset_components()
+        result = call()
+        if (component, method) == ("action_parser", "parse_actions"):
+            self._engine_actions = result
+        return result
+
+    def _reset_components(self) -> None:
+        env = self.env
+        for component in (env.obs_builder, env.action_parser, env.termination_cond, env.truncation_cond, env.reward_fn):
+            if component is not None:
+                component.reset(env.agents, env.state, env.shared_info)
+
+    def _start_episode(self, started_by: StartedBy, continues_from: dict[str, int] | None, obs: dict[Any, Any]) -> None:
+        self._episode += 1
+        self._t = 0
+        self._running = True
+        self._last_reason = "stopped"
+        self._engine_actions = None  # some envs step once inside reset()
+        self._agents = [self._key(agent) for agent in self.env.agents]
+        start = EpisodeStart(self.run, self._episode, started_by, continues_from, list(self._agents))
+        self._emit("episode_start", asdict(start))
+        for channel in list(self._observers):
+            self._call(channel, lambda observer: observer.on_episode_start(start))
+        self._observe(obs, None, None, None, None)
+
+    def _end_episode(self, reason: EndReason) -> None:
+        if not self._running:
+            return
+        self._running = False
+        end = EpisodeEnd(self.run, self._episode, reason, self._t)
+        for channel in list(self._observers):
+            self._call(channel, lambda observer: observer.on_episode_end(end))
+        self._emit("episode_end", asdict(end))
+
+    def _update_agents(self) -> None:
+        before, self._agents = self._agents, [self._key(agent) for agent in self.env.agents]
+        position = {"run": self.run, "episode": self._episode, "t": self._t}
+        for agent in self._agents:
+            if agent not in before:
+                self._emit("agent_joined", {**position, "agent": agent})
+        for agent in before:
+            if agent not in self._agents:
+                self._emit("agent_left", {**position, "agent": agent})
+
+    def _observe(
+        self,
+        obs: dict[Any, Any],
+        actions: dict[Any, Any] | None,
+        rewards: dict[Any, Any] | None,
+        terminated: dict[Any, bool] | None,
+        truncated: dict[Any, bool] | None,
+    ) -> None:
+        step = StepContext(
+            run=self.run,
+            episode=self._episode,
+            t=self._t,
+            agents=list(self._agents),
+            state=self.env.state,
+            codec=self._codec,
+            obs=self._by_key(obs) or {},
+            actions=self._by_key(actions),
+            engine_actions=self._by_key(self._engine_actions),
+            rewards=self._by_key(rewards),
+            terminated=self._by_key(terminated),
+            truncated=self._by_key(truncated),
+            shared_info=self.env.shared_info,
+        )
+        channels: dict[str, Any] = {}
+        for channel in list(self._observers):
+            collected = self._call(channel, lambda observer: _collect(observer, step))
+            if collected is not None:
+                channels[channel] = collected
+        self._emit("step", {"run": self.run, "episode": self._episode, "t": self._t, "channels": channels})
+
+    def _call(self, channel: str, function: Callable[[Observer], Any]) -> Any:
+        """Call an observer, and turn it off if it fails."""
+        observer = self._observers[channel]
+        try:
+            return function(observer)
+        except Exception as error:
+            _log.exception("%s failed and was turned off", channel)
+            del self._observers[channel]
+            try:
+                observer.close()
+            except Exception:
+                _log.exception("%s failed to close", channel)
+            self._emit("probe_disabled", {"probe": channel, "error": f"{type(error).__name__}: {error}"})
+            return None
+
+    def _key(self, agent: Any) -> str:
+        """The name of an agent in messages. RLGym allows ids that aren't text."""
+        if agent not in self._keys:
+            name = key = str(agent)
+            number = 2
+            while key in self._keys.values():  # such as 1 and "1"
+                key = f"{name}-{number}"
+                number += 1
+            self._keys[agent] = key
+        return self._keys[agent]
+
+    def _by_key(self, values: dict[Any, Any] | None) -> dict[str, Any] | None:
+        return None if values is None else {self._key(agent): value for agent, value in values.items()}
+
+
+def _collect(observer: Observer, step: StepContext) -> dict[str, dict[str, Any]] | None:
+    collected: Any = observer.collect(step)
+    if collected is None:
+        return None
+    if not isinstance(collected, dict) or not cast(Any, collected).keys() <= {"agents", "global"}:
+        raise TypeError('collect must return a dict with only "agents" and "global"')
+    collected = cast(dict[str, dict[str, Any]], collected)
+    unknown = [agent for agent in collected.get("agents", {}) if agent not in step.agents]
+    if unknown:
+        raise ValueError(f"collect returned agents that aren't in the env: {', '.join(map(str, unknown))}")
+    return collected
