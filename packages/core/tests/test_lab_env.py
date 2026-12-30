@@ -16,6 +16,7 @@ from rlgym.api import (
 )
 from rlgym_lab.core.lab_env import LabEnv
 from rlgym_lab.core.observer import EpisodeEnd, EpisodeStart, Observer, StepContext
+from typing_extensions import assert_type
 
 # A small env where each agent has a position and moves by twice its action. Like many real engines,
 # it changes the same state object at every step.
@@ -399,6 +400,21 @@ def test_it_is_an_rlgym() -> None:
     assert lab.transition_engine is env.transition_engine
     with pytest.raises(AttributeError, match="nothing"):
         _ = lab.nothing
+
+
+def ignore(kind: str, payload: dict[str, Any]) -> None:
+    pass
+
+
+def test_types_come_from_the_user_env() -> None:
+    # The type checker does the real check here.
+    lab = LabEnv(RLGym(Mutator(), Obs(), Parser(), Reward(), Engine(["a"]), PastTen(), AfterSteps(5), Info()), ignore)
+    obs = lab.reset()
+    assert_type(obs, dict[Any, list[float]])
+    assert_type(lab.state, State)
+    assert_type(lab.action_space("a"), int)
+    with pytest.raises(TypeError):
+        lab.step({"a": "left"})  # pyright: ignore[reportArgumentType]
 
 
 def test_every_part_of_rlgym_goes_to_the_user_env() -> None:

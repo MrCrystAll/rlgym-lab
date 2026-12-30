@@ -6,6 +6,16 @@ from dataclasses import asdict
 from typing import Any, cast
 
 from rlgym.api import RLGym
+from rlgym.api.typing import (
+    ActionSpaceType,
+    ActionType,
+    AgentID,
+    EngineActionType,
+    ObsSpaceType,
+    ObsType,
+    RewardType,
+    StateType,
+)
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.components import wrap_components
 from rlgym_lab.core.observer import EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
@@ -19,7 +29,9 @@ It must encode or copy the payload before it returns: the env may reuse the same
 """
 
 
-class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
+class LabEnv(
+    RLGym[AgentID, ObsType, ActionType, EngineActionType, RewardType, StateType, ObsSpaceType, ActionSpaceType]
+):
     """A user's env, seen by the lab. The user changes nothing in how they build it.
 
     It can be used wherever an ``RLGym`` is expected. Everything goes on to the user's env, so what
@@ -39,10 +51,12 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
 
     def __init__(
         self,
-        env: RLGym[Any, Any, Any, Any, Any, Any, Any, Any],
+        env: RLGym[
+            AgentID, ObsType, ActionType, EngineActionType, RewardType, StateType, ObsSpaceType, ActionSpaceType
+        ],
         emit: Emit,
         observers: Mapping[str, Observer] | None = None,
-        codec: StateCodec[Any, Any] | None = None,
+        codec: StateCodec[StateType, Any] | None = None,
         run: str = "run",
     ) -> None:
         # RLGym.__init__ is not called: it would build a second env out of the same components.
@@ -51,13 +65,13 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
         self._emit = emit
         self._observers = dict(observers or {})
         self._codec = codec
-        self._keys: dict[Any, str] = {}
+        self._keys: dict[AgentID, str] = {}
         self._agents: list[str] = []
         self._episode = -1
         self._t = 0
         self._running = False
         self._last_reason: EndReason = "stopped"
-        self._engine_actions: dict[Any, Any] | None = None
+        self._engine_actions: dict[AgentID, EngineActionType] | None = None
         self._jumping = False
         self._warned = False
         wrap_components(env, self._intercept)
@@ -77,65 +91,65 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
             setattr(self.env, name, value)
 
     @property
-    def agents(self) -> list[Any]:
+    def agents(self) -> list[AgentID]:
         """The agents of the env."""
         return self.env.agents
 
     @property
-    def state(self) -> Any:
+    def state(self) -> StateType:
         """The state of the env."""
         return self.env.state
 
     @property
-    def action_spaces(self) -> dict[Any, Any]:
+    def action_spaces(self) -> dict[AgentID, ActionSpaceType]:
         """The action space of each agent."""
         return self.env.action_spaces
 
     @property
-    def observation_spaces(self) -> dict[Any, Any]:
+    def observation_spaces(self) -> dict[AgentID, ObsSpaceType]:
         """The observation space of each agent."""
         return self.env.observation_spaces
 
-    def action_space(self, agent: Any) -> Any:
+    def action_space(self, agent: AgentID) -> ActionSpaceType:
         """The action space of an agent.
 
         :param agent: the agent.
-        :type agent: Any
+        :type agent: AgentID
         :return: its space, in the format of the env.
-        :rtype: Any
+        :rtype: ActionSpaceType
         """
         return self.env.action_space(agent)
 
-    def observation_space(self, agent: Any) -> Any:
+    def observation_space(self, agent: AgentID) -> ObsSpaceType:
         """The observation space of an agent.
 
         :param agent: the agent.
-        :type agent: Any
+        :type agent: AgentID
         :return: its space, in the format of the env.
-        :rtype: Any
+        :rtype: ObsSpaceType
         """
         return self.env.observation_space(agent)
 
-    def reset(self) -> dict[Any, Any]:
+    def reset(self) -> dict[AgentID, ObsType]:
         """Start a new episode.
 
         :return: the obs of each agent.
-        :rtype: dict[Any, Any]
+        :rtype: dict[AgentID, ObsType]
         """
         obs = self.env.reset()
         self._end_episode(self._last_reason)
         self._start_episode("reset", None, obs)
         return obs
 
-    def set_state(self, desired_state: Any) -> dict[Any, Any]:
+    def set_state(self, desired_state: StateType) -> dict[AgentID, ObsType]:
         """Jump to a state. It ends the episode and starts a new one, linked to it.
 
         The engine may not apply everything that was asked: ``env.state`` has the actual state.
 
         :param desired_state: the state to jump to.
-        :type desired_state: Any
+        :type desired_state: StateType
         :return: the obs of each agent.
-        :rtype: dict[Any, Any]
+        :rtype: dict[AgentID, ObsType]
         """
         self._jumping = True
         try:
@@ -147,16 +161,18 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
         self._start_episode("set_state", origin, obs)
         return obs
 
-    def step(self, actions: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]:
+    def step(
+        self, actions: dict[AgentID, ActionType]
+    ) -> tuple[dict[AgentID, ObsType], dict[AgentID, RewardType], dict[AgentID, bool], dict[AgentID, bool]]:
         """Advance the env by one step. The episode ends when every agent is terminated or truncated.
 
         As with any RLGym, the env can go on after that, but nothing is recorded until the next
         reset or jump.
 
         :param actions: the action of each agent.
-        :type actions: dict[Any, Any]
+        :type actions: dict[AgentID, ActionType]
         :return: the obs, reward, terminated and truncated of each agent, as ``RLGym.step`` does.
-        :rtype: tuple[dict[Any, Any], dict[Any, Any], dict[Any, bool], dict[Any, bool]]
+        :rtype: tuple[dict[AgentID, ObsType], dict[AgentID, RewardType], dict[AgentID, bool], dict[AgentID, bool]]
         """
         if not self._running:
             if not self._warned:
@@ -203,7 +219,9 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
             if component is not None:
                 component.reset(env.agents, env.state, env.shared_info)
 
-    def _start_episode(self, started_by: StartedBy, continues_from: dict[str, int] | None, obs: dict[Any, Any]) -> None:
+    def _start_episode(
+        self, started_by: StartedBy, continues_from: dict[str, int] | None, obs: dict[AgentID, ObsType]
+    ) -> None:
         self._episode += 1
         self._t = 0
         self._running = True
@@ -237,11 +255,11 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
 
     def _observe(
         self,
-        obs: dict[Any, Any],
-        actions: dict[Any, Any] | None,
-        rewards: dict[Any, Any] | None,
-        terminated: dict[Any, bool] | None,
-        truncated: dict[Any, bool] | None,
+        obs: dict[AgentID, ObsType],
+        actions: dict[AgentID, ActionType] | None,
+        rewards: dict[AgentID, RewardType] | None,
+        terminated: dict[AgentID, bool] | None,
+        truncated: dict[AgentID, bool] | None,
     ) -> None:
         step = StepContext(
             run=self.run,
@@ -280,7 +298,7 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
             self._emit("probe_disabled", {"probe": channel, "error": f"{type(error).__name__}: {error}"})
             return None
 
-    def _key(self, agent: Any) -> str:
+    def _key(self, agent: AgentID) -> str:
         """The name of an agent in messages. RLGym allows ids that aren't text."""
         if agent not in self._keys:
             name = key = str(agent)
@@ -291,7 +309,7 @@ class LabEnv(RLGym[Any, Any, Any, Any, Any, Any, Any, Any]):
             self._keys[agent] = key
         return self._keys[agent]
 
-    def _by_key(self, values: dict[Any, Any] | None) -> dict[str, Any] | None:
+    def _by_key(self, values: Mapping[AgentID, Any] | None) -> dict[str, Any] | None:
         return None if values is None else {self._key(agent): value for agent, value in values.items()}
 
 
