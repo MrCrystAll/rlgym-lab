@@ -19,7 +19,7 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 | Kind | Payload |
 |---|---|
 | `hello` | adapter + version, rlgym version, agents, spaces, capabilities it provides, converters available (id, version, type, reversible or not) |
-| `channels` | name + format of each channel; sent before the first step, and again when a new one appears or a [format](observers.md#formats) gets more precise. A converted value's format is `converter:<id>@<version>` |
+| `channels` | name + format of each channel; sent before the first step, and again when a new one appears or a [format](observers.md#formats) gets more precise or was wrong. A converted value's format is `converter:<id>@<version>` |
 | `episode_start` | run, episode, started by (`reset` / `set_state`), continues from, agents |
 | `step` | identity + channels |
 | `episode_end` | run, episode, reason, length |
