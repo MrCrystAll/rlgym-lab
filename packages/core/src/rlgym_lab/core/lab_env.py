@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
+from functools import partial
 from typing import Any, cast
 
 from rlgym.api import RLGym
@@ -16,9 +17,11 @@ from rlgym.api.typing import (
     RewardType,
     StateType,
 )
+from rlgym_lab.core.channel_formats import ChannelFormats
 from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.components import wrap_components
-from rlgym_lab.core.observer import EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
+from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
+from rlgym_lab.core.plain import describe_type, to_plain
 
 _log = logging.getLogger(__name__)
 
@@ -74,6 +77,8 @@ class LabEnv(
         self._engine_actions: dict[AgentID, EngineActionType] | None = None
         self._jumping = False
         self._warned = False
+        self._formats = ChannelFormats(codec)
+        self._not_plain: set[str] = set()  # channels already warned about
         wrap_components(env, self._intercept)
         for channel in list(self._observers):
             self._call(channel, lambda observer: observer.on_run_start(run))
@@ -266,6 +271,7 @@ class LabEnv(
             episode=self._episode,
             t=self._t,
             agents=list(self._agents),
+            agent_ids={self._key(agent): agent for agent in self.env.agents},
             state=self.env.state,
             codec=self._codec,
             obs=self._by_key(obs) or {},
@@ -278,10 +284,29 @@ class LabEnv(
         )
         channels: dict[str, Any] = {}
         for channel in list(self._observers):
-            collected = self._call(channel, lambda observer: _collect(observer, step))
+            collected = self._call(channel, partial(self._collect, channel, step))
             if collected is not None:
                 channels[channel] = collected
+        formats = self._formats.to_announce()
+        if formats is not None:
+            self._emit("channels", formats)
         self._emit("step", {"run": self.run, "episode": self._episode, "t": self._t, "channels": channels})
+
+    def _collect(self, channel: str, step: StepContext, observer: Observer) -> dict[str, dict[str, Any]] | None:
+        collected: Any = observer.collect(step)
+        if collected is None:
+            return None
+        parts = _parts(collected, step)
+
+        def drop(value: Any) -> None:
+            if channel not in self._not_plain:
+                self._not_plain.add(channel)
+                kind = describe_type(value)
+                _log.warning("%s: %s can't be recorded without a converter, null is stored", channel, kind)
+
+        values = to_plain(parts, drop)
+        self._formats.update(channel, observer, values)
+        return values
 
     def _call(self, channel: str, function: Callable[[Observer], Any]) -> Any:
         """Call an observer, and turn it off if it fails."""
@@ -291,6 +316,7 @@ class LabEnv(
         except Exception as error:
             _log.exception("%s failed and was turned off", channel)
             del self._observers[channel]
+            self._formats.remove(channel)  # probe_disabled already says it is gone
             try:
                 observer.close()
             except Exception:
@@ -313,14 +339,15 @@ class LabEnv(
         return None if values is None else {self._key(agent): value for agent, value in values.items()}
 
 
-def _collect(observer: Observer, step: StepContext) -> dict[str, dict[str, Any]] | None:
-    collected: Any = observer.collect(step)
-    if collected is None:
-        return None
-    if not isinstance(collected, dict) or not cast(Any, collected).keys() <= {"agents", "global"}:
-        raise TypeError('collect must return a dict with only "agents" and "global"')
-    collected = cast(dict[str, dict[str, Any]], collected)
-    unknown = [agent for agent in collected.get("agents", {}) if agent not in step.agents]
+def _parts(collected: Any, step: StepContext) -> dict[str, dict[str, Any]]:
+    if not isinstance(collected, Collected):
+        raise TypeError(f"collect must return a Collected or None, not {type(collected).__name__}")
+    values = cast(Collected[Any, Any], collected)
+    parts: dict[str, Any] = {"agents": values.agents, "global": values.shared}
+    for name, part in (("agents", values.agents), ("shared", values.shared)):
+        if part is not None and not isinstance(part, dict):
+            raise TypeError(f'the "{name}" of a Collected must be a dict')
+    unknown = [agent for agent in values.agents or {} if agent not in step.agents]
     if unknown:
         raise ValueError(f"collect returned agents that aren't in the env: {', '.join(map(str, unknown))}")
-    return collected
+    return {name: part for name, part in parts.items() if part is not None}

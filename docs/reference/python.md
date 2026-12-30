@@ -1,6 +1,6 @@
 # Python API
 
-Generated from the docstrings. There is little here until the core is written.
+Generated from the docstrings. It grows with the core.
 
 ::: rlgym_lab.core
 
@@ -16,6 +16,14 @@ Generated from the docstrings. There is little here until the core is written.
 
 ::: rlgym_lab.core.observer
 
+::: rlgym_lab.core.plain
+
+::: rlgym_lab.core.formats
+
+::: rlgym_lab.core.channel_formats
+
 ::: rlgym_lab.core.lab_env
 
 ::: rlgym_lab.core.components
+
+::: rlgym_lab.channels

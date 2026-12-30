@@ -6,6 +6,18 @@ The obs, action, engine action and reward formats below are **this env's**. RLGy
 
 ## 1. What *collect* returns (one step)
 
+```python
+Collected(
+    agents={
+        "blue-0": {"touched": True, "hit_force": 1832.5},
+        "orange-0": {"touched": False, "hit_force": 0.0},
+    },
+    shared={"ball_speed": 2310.7},
+)
+```
+
+In messages and recordings, `shared` is called `global`:
+
 ```json
 {
   "agents": {
@@ -16,7 +28,7 @@ The obs, action, engine action and reward formats below are **this env's**. RLGy
 }
 ```
 
-## 2. `channels` event (once, then whenever a new channel appears)
+## 2. `channels` event (before the first step, then again whenever a channel appears or its format gets more precise)
 
 ```json
 {
@@ -28,7 +40,7 @@ The obs, action, engine action and reward formats below are **this env's**. RLGy
     "core.rewards":           {"agents": "float64"},
     "core.done":              {"agents": {"terminated": "bool", "truncated": "bool"}},
     "core.reward_components": {"agents": "map<str,float64>"},
-    "core.shared_info":       {"global": "any"},
+    "core.shared_info":       {"global": "map<str,any>"},
     "core.control":           {"agents": "map<str,modification>"},
     "touch-tracker": {
       "agents": {"touched": "bool", "hit_force": "float64"},

@@ -4,12 +4,32 @@ They are described in ``docs/specs/observers.md``.
 """
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Generic, Literal, TypeAlias, TypeVar
 
 from rlgym_lab.core.codec import StateCodec
+from rlgym_lab.core.formats import STATE
 
 StartedBy = Literal["reset", "set_state"]
 EndReason = Literal["terminated", "truncated", "set_state", "stopped"]
+
+AgentValues = TypeVar("AgentValues")
+SharedValues = TypeVar("SharedValues")
+
+EncodedState: TypeAlias = Annotated[dict[str, Any], STATE]
+"""The type of a state encoded by the env's codec, such as ``step.codec.dump(step.state)``."""
+
+
+@dataclass
+class Collected(Generic[AgentValues, SharedValues]):
+    """What an observer records of one step. Only plain values can be recorded.
+
+    :param agents: the values of each agent, or None if there are none.
+    :param shared: the values that belong to no agent, or None if there are none. They are under
+        ``global`` in messages.
+    """
+
+    agents: dict[str, AgentValues] | None = None
+    shared: SharedValues | None = None
 
 
 @dataclass(frozen=True)
@@ -57,6 +77,8 @@ class StepContext:
     :param episode: the episode's index in the run.
     :param t: the step's index in the episode.
     :param agents: the agents present after the step.
+    :param agent_ids: the id RLGym uses for each agent, which may not be text. Values the env itself
+        stores by agent, such as in ``shared_info``, use it.
     :param state: the env's state after the step. The engine may change it at the next one.
     :param codec: what turns the state into plain data, or None if the env has no codec.
     :param obs: the obs built from this state.
@@ -72,6 +94,7 @@ class StepContext:
     episode: int
     t: int
     agents: list[str]
+    agent_ids: dict[str, Any]
     state: Any
     codec: StateCodec[Any, Any] | None
     obs: dict[str, Any]
@@ -103,14 +126,18 @@ class Observer:
         :type episode: EpisodeStart
         """
 
-    def collect(self, step: StepContext) -> dict[str, dict[str, Any]] | None:
+    def collect(self, step: StepContext) -> Collected[Any, Any] | None:
         """Choose what to record of a step. It runs at every step, in the env, so keep it cheap.
+
+        Its return type tells the format of the channel. ``Collected[Touch, None]`` records a
+        ``Touch`` for each agent, where ``Touch`` is a ``TypedDict``, and ``dict[str, float]`` stands
+        for a dict whose keys may change. Without a type, or where it is ``Any``, the lab finds the
+        format from the values, and warns if it changes.
 
         :param step: what happened, starting with ``t = 0``.
         :type step: StepContext
-        :return: plain values, with the ones of each agent under ``agents`` and the others under
-            ``global``. None to record nothing.
-        :rtype: dict[str, dict[str, Any]] | None
+        :return: the values to record, or None to record nothing.
+        :rtype: Collected | None
         """
         return None
 

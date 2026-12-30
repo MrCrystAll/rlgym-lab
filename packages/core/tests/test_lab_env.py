@@ -1,6 +1,6 @@
 import copy
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 import pytest
 from rlgym.api import (
@@ -15,7 +15,7 @@ from rlgym.api import (
     TransitionEngine,
 )
 from rlgym_lab.core.lab_env import LabEnv
-from rlgym_lab.core.observer import EpisodeEnd, EpisodeStart, Observer, StepContext
+from rlgym_lab.core.observer import Collected, EpisodeEnd, EpisodeStart, Observer, StepContext
 from typing_extensions import assert_type
 
 # A small env where each agent has a position and moves by twice its action. Like many real engines,
@@ -188,17 +188,17 @@ class Everything(Observer):
     def on_episode_start(self, episode: EpisodeStart) -> None:
         self.calls.append(("start", episode.episode))
 
-    def collect(self, step: StepContext) -> dict[str, dict[str, Any]]:
+    def collect(self, step: StepContext) -> Collected[Any, Any]:
         self.calls.append(("collect", step.t))
         fields = ("obs", "actions", "engine_actions", "rewards", "terminated", "truncated")
         values: dict[str, dict[str, Any] | None] = {name: getattr(step, name) for name in fields}
-        return {
-            "agents": {
+        return Collected(
+            agents={
                 agent: {name: None if value is None else value.get(agent) for name, value in values.items()}
                 for agent in step.agents
             },
-            "global": {"state": dict(step.state), "shared_info": step.shared_info},
-        }
+            shared={"state": dict(step.state), "shared_info": step.shared_info},
+        )
 
     def on_episode_end(self, episode: EpisodeEnd) -> None:
         self.calls.append(("end", episode.reason))
@@ -212,7 +212,14 @@ class Lab:
 
     def __init__(self, env: Env, **observers: Observer) -> None:
         self.events: list[tuple[str, dict[str, Any]]] = []
-        self.env = LabEnv(env, lambda kind, payload: self.events.append((kind, copy.deepcopy(payload))), observers)
+        self.formats: list[dict[str, Any]] = []  # the "channels" events, apart from the others
+        self.env = LabEnv(env, self.receive, observers)
+
+    def receive(self, kind: str, payload: dict[str, Any]) -> None:
+        if kind == "channels":
+            self.formats.append(copy.deepcopy(payload))
+        else:
+            self.events.append((kind, copy.deepcopy(payload)))
 
     def of_kind(self, kind: str) -> list[dict[str, Any]]:
         return [payload for name, payload in self.events if name == kind]
@@ -488,9 +495,14 @@ def returns(value: Any) -> Callable[..., Any]:
         ("on_episode_start", fail, "ValueError: oops"),
         ("collect", fail, "ValueError: oops"),
         ("on_episode_end", fail, "ValueError: oops"),
-        ("collect", returns(3), 'TypeError: collect must return a dict with only "agents" and "global"'),
-        ("collect", returns({"agent": {}}), 'TypeError: collect must return a dict with only "agents" and "global"'),
-        ("collect", returns({"agents": {"z": 1}}), "ValueError: collect returned agents that aren't in the env: z"),
+        ("collect", returns({"agents": {}}), "TypeError: collect must return a Collected or None, not dict"),
+        ("collect", returns(Collected(agents=[1])), 'TypeError: the "agents" of a Collected must be a dict'),  # pyright: ignore
+        ("collect", returns(Collected(shared=1)), 'TypeError: the "shared" of a Collected must be a dict'),
+        (
+            "collect",
+            returns(Collected(agents={"z": 1})),
+            "ValueError: collect returned agents that aren't in the env: z",
+        ),
     ],
 )
 def test_broken_observer_is_turned_off_and_the_env_goes_on(method: str, replacement: Any, expected: str) -> None:
@@ -505,6 +517,112 @@ def test_broken_observer_is_turned_off_and_the_env_goes_on(method: str, replacem
     steps = lab.of_kind("step")
     assert len(steps) == 6 and all("fine" in step["channels"] for step in steps)
     assert "broken" not in steps[-1]["channels"]
+
+
+class Script(Observer):
+    """Collects the given global values, one per step."""
+
+    def __init__(self, *values: Any) -> None:
+        self.values = list(values)
+
+    def collect(self, step: StepContext) -> Collected[Any, Any] | None:
+        value = self.values.pop(0)
+        return None if value is None else Collected(shared=value)
+
+
+def play(lab: Lab, steps: int) -> list[Any]:
+    lab.env.reset()
+    for _ in range(steps):
+        lab.env.step({"a": 0, "b": 0})
+    return [step["channels"] for step in lab.of_kind("step")]
+
+
+def test_formats_are_announced_once_known() -> None:
+    lab = Lab(make_env(), all=Everything(), late=Script(None, None, {"x": 1}, {"x": 2}))
+    play(lab, 3)
+    before, after, late = lab.formats
+    assert before["all"]["agents"] == {
+        "obs": "list<float64>",
+        "actions": "null",
+        "engine_actions": "null",
+        "rewards": "null",
+        "terminated": "null",
+        "truncated": "null",
+    }
+    assert before["all"]["global"] == {"state": {"a": "float64", "b": "float64"}, "shared_info": {"steps": "int64"}}
+    assert after["all"]["agents"] == {
+        "obs": "list<float64>",
+        "actions": "int64",
+        "engine_actions": "float64",
+        "rewards": "float64",
+        "terminated": "bool",
+        "truncated": "bool",
+    }
+    assert "late" not in after
+    assert late == {**after, "late": {"global": {"x": "int64"}}}
+
+
+def test_change_of_type_is_warned_about_once(caplog: pytest.LogCaptureFixture) -> None:
+    lab = Lab(make_env(), odd=Script({"x": 1}, {"x": 0.5}, {"x": "text"}, {"x": "text"}))
+    assert [channels["odd"]["global"]["x"] for channels in play(lab, 3)] == [1, 0.5, "text", "text"]
+    # From integers to floats is fine, and announced.
+    assert [formats["odd"]["global"]["x"] for formats in lab.formats] == ["int64", "float64"]
+    (record,) = caplog.records
+    assert "odd changed type" in record.message
+
+
+class Values(TypedDict):
+    seen: Any
+    hits: dict[str, int]
+
+
+def test_format_comes_from_the_return_type(caplog: pytest.LogCaptureFixture) -> None:
+    class Typed(Script):
+        def collect(self, step: StepContext) -> Collected[None, Values] | None:
+            return super().collect(step)
+
+    lab = Lab(make_env(), typed=Typed({"seen": None, "hits": {"a": 1}}, {"seen": 1, "hits": {"b": 1}}))
+    play(lab, 1)
+    # The keys of a declared dict may change, and Any is found from the values.
+    assert lab.formats == [
+        {"typed": {"global": {"seen": "null", "hits": "map<str,int64>"}}},
+        {"typed": {"global": {"seen": "int64", "hits": "map<str,int64>"}}},
+    ]
+    assert caplog.records == []
+
+
+def test_declared_values_are_announced_before_they_are_seen() -> None:
+    class Late(Observer):
+        def collect(self, step: StepContext) -> Collected[bool, dict[str, float]]:
+            return Collected(shared={"x": 0.5}) if step.t == 0 else Collected(agents={"a": True})
+
+    lab = Lab(make_env(), late=Late())
+    play(lab, 1)
+    assert lab.formats == [{"late": {"agents": "bool", "global": "map<str,float64>"}}]
+
+
+def test_types_that_can_not_be_read(caplog: pytest.LogCaptureFixture) -> None:
+    class Hidden(Script):
+        def collect(self, step: StepContext) -> Any:
+            return super().collect(step)
+
+    Hidden.collect.__annotations__["return"] = "Collected[None, OnlyForTypeCheckers]"
+    lab = Lab(make_env(), hidden=Hidden({"x": 1}, {"x": 2}))
+    play(lab, 1)
+    assert lab.formats == [{"hidden": {"global": {"x": "int64"}}}]
+    (record,) = caplog.records
+    assert "hidden: the types of collect can't be read" in record.message
+    assert "OnlyForTypeCheckers" in record.message
+
+
+def test_values_that_are_not_plain_become_null(caplog: pytest.LogCaptureFixture) -> None:
+    lab = Lab(make_env(), odd=Script({"x": [1, object()]}, {"x": [1, {2, 3}]}), fine=Script({"x": (1, 2)}, {"x": (3,)}))
+    channels = play(lab, 1)
+    assert [each["odd"] for each in channels] == [{"global": {"x": [1, None]}}] * 2
+    assert [each["fine"] for each in channels] == [{"global": {"x": [1, 2]}}, {"global": {"x": [3]}}]
+    assert [record.message for record in caplog.records] == [
+        "odd: object can't be recorded without a converter, null is stored"
+    ]
 
 
 def test_observer_that_records_nothing() -> None:

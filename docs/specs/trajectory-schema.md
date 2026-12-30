@@ -45,7 +45,7 @@ They ship as the `rlgym-lab-channels` plugin and are written with the public [ob
 | Channel | Content |
 |---|---|
 | `core.state` | the state through the env's [codec](state-codec.md), every step while on |
-| `core.obs` | the obs each agent acted on |
+| `core.obs` | the obs built from this step's state, which each agent acts on next |
 | `core.actions` | policy action + engine action per agent |
 | `core.rewards` | reward per agent, in whatever format the env uses (a number, an array, a dict…). The core records it and never computes with it |
 | `core.done` | `terminated` / `truncated` per agent |

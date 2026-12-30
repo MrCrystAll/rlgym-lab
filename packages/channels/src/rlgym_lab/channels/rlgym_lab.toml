@@ -5,3 +5,31 @@ name = "Built-in channels"
 
 [compat]
 core = ">=0.0.1,<0.1"
+
+[[observers]]
+id = "core.state"
+entry = "rlgym_lab.channels:State"
+
+[[observers]]
+id = "core.obs"
+entry = "rlgym_lab.channels:Obs"
+
+[[observers]]
+id = "core.actions"
+entry = "rlgym_lab.channels:Actions"
+
+[[observers]]
+id = "core.rewards"
+entry = "rlgym_lab.channels:Rewards"
+
+[[observers]]
+id = "core.done"
+entry = "rlgym_lab.channels:Done"
+
+[[observers]]
+id = "core.reward_components"
+entry = "rlgym_lab.channels:RewardComponents"
+
+[[observers]]
+id = "core.shared_info"
+entry = "rlgym_lab.channels:SharedInfo"

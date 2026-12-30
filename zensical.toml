@@ -72,7 +72,7 @@ toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
 
 [project.plugins.mkdocstrings.handlers.python]
-paths = ["packages/core/src"]
+paths = ["packages/core/src", "packages/channels/src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "sphinx"
