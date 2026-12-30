@@ -24,10 +24,10 @@ Version, authors and license come from pip metadata and are never written in the
 | `[capabilities]` | modules | `requires` / `any_of` / `optional`: modes, channels, topics, UI pieces. See [Capabilities](capabilities.md) |
 | `[provides]` | modules | topics and UI pieces other modules can use, with versions. Channels are listed from the observers |
 | `[backend]` | modules | `entry`: factory for API routes + command handlers |
-| `[[observers]]` | modules | `id`, `entry`. Optional *collect* + *process*; the channel is named after the plugin id |
+| `[[observers]]` | modules | `id`, `entry`. Optional *collect* + *process*; the channel is named after the plugin id. Only `rlgym-lab-channels` may use ids starting with `core.`, one observer per `core.*` channel, and each channel then has its observer's id |
 | `[[controllers]]` | modules | `id`, `entry`, `stages` (hooks used). Agents chosen and order set at session setup |
 | `[ui]` | modules | `remote_entry`, `exposed` (a file with a `mount` function, or an element tag. See [Module UIs](#module-uis)), `placement` (`tab` / `panel`), `title` |
-| `[adapter]` | env adapters | `state_type`, codec `entry`, capabilities it provides (renderer, inputs) |
+| `[adapter]` | env adapters | `state_type` (`module:Class`, the state it handles), `entry` (a class or function called without arguments that returns the [codec](state-codec.md)). The core sees for itself whether the env has a renderer. Device inputs come in a later phase |
 | `[[converters]]` | env adapters | `id`, `version`, `type` (`module:Class`), `entry`. Turns a custom obs, action or reward type into plain data ([ADR 018](../adr/018-value-converters.md)). An adapter may contain only converters |
 | `[policy_format]` | policy formats | format name, loader `entry`, exporters |
 | `[settings]`, `[mcp]` | later | reserved names, not in v0 |
@@ -82,6 +82,22 @@ remote_entry = "ui/remoteEntry.json"
 exposed = "./mount"
 placement = "tab"
 title = "State setter"
+```
+
+## Example: an env adapter
+
+```toml
+[plugin]
+id = "cartpole"
+kind = "adapter"
+name = "CartPole"
+
+[compat]
+core = ">=0.1,<0.2"
+
+[adapter]
+state_type = "rlgym.cartpole.api.state:CartPoleState"
+entry = "rlgym_lab_cartpole:create_codec"
 ```
 
 ## Example: an env adapter with only a converter

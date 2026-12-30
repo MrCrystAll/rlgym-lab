@@ -140,6 +140,13 @@ class UiSection(_Section):
     title: str = ""
 
 
+class AdapterSection(_Section):
+    """``[adapter]``: the state an env adapter handles, and what returns its codec."""
+
+    state_type: Entry
+    entry: Entry
+
+
 class ConverterSection(_Section):
     """``[[converters]]``: turns values of one type into plain data."""
 
@@ -166,8 +173,7 @@ _KINDS = {
 class Manifest(_Section):
     """A whole ``rlgym_lab.toml``.
 
-    ``adapter`` and ``policy_format`` are kept as written: the code that uses them will define
-    their fields.
+    ``policy_format`` is kept as written: the code that uses it will define its fields.
     """
 
     plugin: PluginSection
@@ -178,7 +184,7 @@ class Manifest(_Section):
     observers: list[ObserverSection] = []
     controllers: list[ControllerSection] = []
     ui: UiSection | None = None
-    adapter: dict[str, Any] | None = None
+    adapter: AdapterSection | None = None
     converters: list[ConverterSection] = []
     policy_format: dict[str, Any] | None = None
 

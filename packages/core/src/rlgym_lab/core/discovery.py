@@ -14,6 +14,7 @@ from rlgym_lab.core.capabilities import Capability
 from rlgym_lab.core.manifest import MANIFEST, Manifest, ManifestError, parse_manifest
 
 GROUP = "rlgym_lab.plugins"
+CHANNELS = "rlgym-lab-channels"  # the only one allowed to provide core.* channels
 
 _PACKAGE = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)*")
 
@@ -89,6 +90,9 @@ def _read_plugin(entry_point: EntryPoint, core_version: str) -> Plugin:
             plugin.reasons.append(
                 f'its id is "{manifest.plugin.id}" in {MANIFEST} but "{plugin.id}" in its entry point'
             )
+        reserved = [observer.id for observer in manifest.observers if observer.id.startswith("core.")]
+        if reserved and plugin.distribution != CHANNELS:
+            plugin.reasons.append(f"only {CHANNELS} can have the observers {', '.join(reserved)}")
     return plugin
 
 

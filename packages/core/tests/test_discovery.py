@@ -98,6 +98,7 @@ def test_broken_plugins_are_listed_and_do_not_stop_the_others(install: Install) 
     install("object", manifest("object"), package="dummy_object:Thing")
     install("old", manifest("old").replace(">=0.0.1", "<0.0.1"))
     install("binary", "").joinpath("rlgym_lab.toml").write_bytes(b"\xff\xfe")
+    install("channel", manifest("channel", '[[observers]]\nid = "core.state"\nentry = "a:X"'))
     install("good", manifest("good"))
     plugins = discover()
     expected = {
@@ -107,6 +108,7 @@ def test_broken_plugins_are_listed_and_do_not_stop_the_others(install: Install) 
         "object": "must be a package name",
         "old": "needs rlgym-lab <0.0.1",
         "binary": "can't be read",
+        "channel": "only rlgym-lab-channels",
     }
     for id, reason in expected.items():
         assert plugins[id].status == "incompatible"

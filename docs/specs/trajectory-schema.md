@@ -53,7 +53,7 @@ They ship as the `rlgym-lab-channels` plugin and are written with the public [ob
 | `core.shared_info` | all of shared_info; values that can't be saved are skipped with a warning |
 | `core.control` | what controllers changed (original, final, who). Present only while a controller is loaded, and then always on |
 
-Plugin channels are named after the plugin id. The `core.` prefix is reserved.
+Plugin channels are named after the plugin id. The `core.` prefix is reserved for `rlgym-lab-channels`, whose observers each give their id to one channel.
 
 Turning off `core.state` also removes set_state from a recorded step and obs rebuilding; the app says so when the user turns it off.
 
