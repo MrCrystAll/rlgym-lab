@@ -147,3 +147,17 @@ class SharedInfo(Observer):
         if where not in self._skipped:
             self._skipped.add(where)
             _log.warning("core.shared_info: %s is not recorded, because %s", where, reason)
+
+
+class Control(Observer):
+    """``core.control``: what controllers changed, and ``alter_state``. Nothing at a step where nothing was changed.
+
+    For each value, by its name: ``original``, ``final``, and ``by``, who changed it. A value that
+    can't be saved is left out, but ``by`` always stays.
+    """
+
+    def collect(self, step: StepContext) -> Collected[dict[str, Any], dict[str, Any]] | None:
+        """Record the changes."""
+        if step.control is None:
+            return None
+        return Collected(agents=step.control["agents"] or None, shared=step.control["global"] or None)

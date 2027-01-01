@@ -7,7 +7,7 @@ from pathlib import Path
 from types import TracebackType
 
 from rlgym_lab.core.connection import ServerConnection
-from rlgym_lab.core.env_process import STOP_LIMIT, EnvSettings
+from rlgym_lab.core.env_process import STOP_LIMIT, ControllerChoice, EnvSettings
 from typing_extensions import Self
 
 
@@ -35,6 +35,8 @@ class EnvLauncher:
     :type env: int
     :param run: the run's id.
     :type run: str
+    :param controllers: the controllers, in the order they act.
+    :type controllers: list[ControllerChoice] | None
     """
 
     def __init__(
@@ -46,9 +48,18 @@ class EnvLauncher:
         observers: list[str] | None = None,
         env: int = 0,
         run: str = "run",
+        controllers: list[ControllerChoice] | None = None,
     ) -> None:
         settings = EnvSettings(
-            os.getpid(), connection.address, connection.session, factory, actions, observers, env, run
+            os.getpid(),
+            connection.address,
+            connection.session,
+            factory,
+            actions,
+            observers,
+            env,
+            run,
+            controllers or [],
         )
         # Without this flag, Windows would open a console window next to the app.
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0

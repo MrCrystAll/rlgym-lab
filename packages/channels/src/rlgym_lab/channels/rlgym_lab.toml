@@ -33,3 +33,7 @@ entry = "rlgym_lab.channels:RewardComponents"
 [[observers]]
 id = "core.shared_info"
 entry = "rlgym_lab.channels:SharedInfo"
+
+[[observers]]
+id = "core.control"
+entry = "rlgym_lab.channels:Control"

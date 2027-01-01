@@ -51,7 +51,7 @@ They ship as the `rlgym-lab-channels` plugin and are written with the public [ob
 | `core.done` | `terminated` / `truncated` per agent |
 | `core.reward_components` | reward breakdown, Void-Logging format (from `shared_info["Rewards"]`) |
 | `core.shared_info` | all of shared_info; values that can't be saved are skipped with a warning |
-| `core.control` | what controllers changed (original, final, who). Present only while a controller is loaded, and then always on |
+| `core.control` | what controllers changed (original, final, who). Present at the steps where something was changed, and always on. An `alter_state` is recorded in the step after it, even without a controller |
 
 Plugin channels are named after the plugin id. The `core.` prefix is reserved for `rlgym-lab-channels`, whose observers each give their id to one channel.
 
