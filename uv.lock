@@ -11,6 +11,7 @@ resolution-markers = [
 [manifest]
 members = [
     "rlgym-lab",
+    "rlgym-lab-cartpole",
     "rlgym-lab-channels",
 ]
 
@@ -20,6 +21,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "rlgym-lab", editable = "packages/core" },
+    { name = "rlgym-lab-cartpole", editable = "packages/cartpole" },
     { name = "rlgym-lab-channels", editable = "packages/channels" },
     { name = "ruff" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
@@ -1003,10 +1005,31 @@ wheels = [
 ]
 
 [[package]]
+name = "rlgym"
+version = "2.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "rlgym-api" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6f/da/3cb65a1ac228e3b1d20f2bec7cc2fd047508a07830568995c163f7845f7a/rlgym-2.0.1.tar.gz", hash = "sha256:9155708e3f82a7235f9b4276ecc4dc55e56626bfdcf0ec616093179714fb4da9", size = 9457, upload-time = "2025-04-27T14:44:27.471Z" }
+
+[[package]]
 name = "rlgym-api"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b0/b1/99eb0201c0a88d35886a00c020bdb262db29a83ea02eb61ef139988d9370/rlgym-api-2.0.0.tar.gz", hash = "sha256:f1ac4ac742dd93bb7fe8c08c2af2a5b11320ff5eec2936650febb2f7baf24c83", size = 11597, upload-time = "2025-01-06T18:39:37.891Z" }
+
+[[package]]
+name = "rlgym-cartpole"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "rlgym" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2d/37/58d8e39d9c16f6d3fa76aceb98d592003d7cd8e7fafd54fa91ce4c5bda66/rlgym_cartpole-1.0.0.tar.gz", hash = "sha256:3438e232970c2eb95e92006e3fd3dffdaeb6f6ce4f3525ccd3a1bd89ddb60264", size = 8048, upload-time = "2027-01-01T09:02:23.591Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fc/8a/60d87a1f86a4172f13b6457ed30e5fb5fe09f640e56c60259dd883d0f830/rlgym_cartpole-1.0.0-py3-none-any.whl", hash = "sha256:4ae0391247dc8bee21ddeb8661f685d2c81f5bd3bb06ba006af98af47daafab2", size = 12783, upload-time = "2027-01-01T09:02:22.656Z" },
+]
 
 [[package]]
 name = "rlgym-lab"
@@ -1027,6 +1050,23 @@ requires-dist = [
     { name = "rlgym-api", specifier = ">=2,<3" },
     { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2" },
     { name = "typing-extensions", specifier = ">=4.14" },
+]
+
+[[package]]
+name = "rlgym-lab-cartpole"
+version = "0.0.1"
+source = { editable = "packages/cartpole" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "rlgym-cartpole" },
+    { name = "rlgym-lab" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.12" },
+    { name = "rlgym-cartpole", specifier = ">=1,<2" },
+    { name = "rlgym-lab", editable = "packages/core" },
 ]
 
 [[package]]

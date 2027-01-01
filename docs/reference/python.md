@@ -29,3 +29,5 @@ Generated from the docstrings. It grows with the core.
 ::: rlgym_lab.core.components
 
 ::: rlgym_lab.channels
+
+::: rlgym_lab.cartpole

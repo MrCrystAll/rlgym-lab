@@ -1,0 +1,23 @@
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "rlgym-lab-cartpole"
+version = "0.0.1"
+description = "The CartPole adapter of rlgym-lab."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.12", "rlgym-cartpole>=1,<2", "rlgym-lab>=0.0.1"]
+
+[project.urls]
+Repository = "https://github.com/MrCrystAll/rlgym-lab"
+Documentation = "https://github.com/MrCrystAll/rlgym-lab/blob/master/docs/index.md"
+
+[project.entry-points."rlgym_lab.plugins"]
+cartpole = "rlgym_lab.cartpole"
+
+[tool.uv.build-backend]
+module-name = "rlgym_lab.cartpole"

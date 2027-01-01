@@ -10,7 +10,7 @@ The entry point's name is the plugin id, and its value is the import name of the
 
 ```toml
 [project.entry-points."rlgym_lab.plugins"]
-state-setter = "rlgym_lab_state_setter"
+state-setter = "rlgym_lab.state_setter"
 ```
 
 Version, authors and license come from pip metadata and are never written in the manifest.
@@ -71,11 +71,11 @@ optional = ["env.renderer"]
 ui = ["editor@1"]
 
 [backend]
-entry = "rlgym_lab_state_setter.backend:create"
+entry = "rlgym_lab.state_setter.backend:create"
 
 [[controllers]]
 id = "setter"
-entry = "rlgym_lab_state_setter.probes:StateSetter"
+entry = "rlgym_lab.state_setter.probes:StateSetter"
 
 [ui]
 remote_entry = "ui/remoteEntry.json"
@@ -97,7 +97,7 @@ core = ">=0.1,<0.2"
 
 [adapter]
 state_type = "rlgym.cartpole.api.state:CartPoleState"
-entry = "rlgym_lab_cartpole:create_codec"
+entry = "rlgym_lab.cartpole:CartPoleCodec"
 ```
 
 ## Example: an env adapter with only a converter

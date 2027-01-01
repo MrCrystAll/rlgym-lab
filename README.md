@@ -11,12 +11,12 @@ The design docs are also on the [docs site](https://mrcrystall.github.io/rlgym-l
 
 ## Layout
 
-| Folder      | Contents                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `packages/` | Python packages (uv workspace): `core` is `rlgym-lab`, `channels` is `rlgym-lab-channels` |
-| `frontend/` | npm packages (pnpm workspace): `sdk` for module UIs, `shell` is the Angular app           |
-| `desktop/`  | The Tauri app, which shows the shell in a window                                          |
-| `spikes/`   | Throwaway experiments, never imported                                                     |
+| Folder      | Contents                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `packages/` | Python packages (uv workspace): `core` is `rlgym-lab`, the others are `rlgym-lab-<folder>` |
+| `frontend/` | npm packages (pnpm workspace): `sdk` for module UIs, `shell` is the Angular app            |
+| `desktop/`  | The Tauri app, which shows the shell in a window                                           |
+| `spikes/`   | Throwaway experiments, never imported                                                      |
 
 ## Development
 
