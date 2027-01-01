@@ -1,13 +1,13 @@
-"""Runs the controllers around each call of an env to its components, and keeps what they changed."""
+"""Calls the controller around each call of an env to its components, and keeps what it changed."""
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any, cast
 
 from rlgym.api import RLGym
 from rlgym_lab.core.agent_names import AgentNames
 from rlgym_lab.core.codec import StateCodec
-from rlgym_lab.core.controller import Controller, HookContext, LoadedController
+from rlgym_lab.core.controller import ARGUMENTS_BY_AGENT, METHODS_BY_AGENT, Controller, HookContext, Key
 from rlgym_lab.core.plain import is_array, to_plain
 
 _log = logging.getLogger(__name__)
@@ -36,23 +36,6 @@ _ARGUMENTS: dict[Call, tuple[str, ...]] = {
     ("renderer", "render"): ("state", "shared_info"),
 }
 
-_SHORTCUTS_BEFORE: dict[Call, tuple[str, str]] = {("action_parser", "parse_actions"): ("on_actions", "actions")}
-_SHORTCUTS_AFTER: dict[Call, str] = {
-    ("state_mutator", "apply"): "on_reset_state",
-    ("obs_builder", "build_obs"): "on_obs",
-    ("action_parser", "parse_actions"): "on_engine_actions",
-    ("termination_cond", "is_done"): "on_done",
-    ("truncation_cond", "is_done"): "on_done",
-    ("reward_fn", "get_rewards"): "on_rewards",
-    ("shared_info_provider", "create"): "on_shared_info",
-    ("shared_info_provider", "set_state"): "on_shared_info",
-    ("shared_info_provider", "step"): "on_shared_info",
-}
-
-_HOOKS = {"before", "after", *_SHORTCUTS_AFTER.values(), *(hook for hook, _ in _SHORTCUTS_BEFORE.values())}
-
-_BY_AGENT = {"actions", "is_terminated", "is_truncated"}  # arguments
-_RESULT_BY_AGENT = {"build_obs", "parse_actions", "is_done", "get_rewards"}
 _STATES = {"state", "initial_state", "desired_state"}  # arguments
 _RESULT_STATE = {"apply", "step", "set_state", "create_base_state"}  # of the engine and the mutator
 
@@ -149,15 +132,21 @@ def _copy_arrays(value: Any) -> Any:
     return value.copy() if is_array(value) else value
 
 
-def _has(controller: Controller, hook: str) -> bool:
-    return getattr(type(controller), hook) is not getattr(Controller, hook) or hook in vars(controller)
+def _snapshot_original(original: Any, final: Any) -> Any:
+    """Copy the value from before, unless it was changed in place: what it was is then lost."""
+    if original is final and not isinstance(original, (int, float, str, type(None))):
+        return _NOT_STORED
+    return snapshot(original)
 
 
-class ControllerChain:
-    """The controllers of an env, in the order the user set.
+class ControllerRunner:
+    """Calls one controller around each call to a component, and applies what it returns.
 
-    :param controllers: the controllers, by id.
-    :type controllers: Mapping[str, LoadedController]
+    To use several controllers, give it one that is made of them, such as
+    :class:`~rlgym_lab.core.controller.ControllerChain`.
+
+    :param controller: the controller, if there is one.
+    :type controller: Controller | None
     :param env: the user's env.
     :type env: RLGym
     :param names: the names of its agents.
@@ -170,15 +159,14 @@ class ControllerChain:
 
     def __init__(
         self,
-        controllers: Mapping[str, LoadedController],
+        controller: Controller | None,
         env: RLGym[Any, Any, Any, Any, Any, Any, Any, Any],
         names: AgentNames,
         codec: StateCodec[Any, Any] | None,
         turned_off: Callable[[str, Exception], None],
     ) -> None:
         self.changes = Changes()
-        self._controllers = dict(controllers)
-        self._used = self._find_used()
+        self._controller = controller
         self._env = env
         self._names = names
         self._codec = codec
@@ -204,7 +192,11 @@ class ControllerChain:
                 self.changes.shared[ALTER_STATE] = altered
         if t == 0:
             self._reset_state = None
-            self._each(lambda controller: controller.reset())
+            if self._controller is not None:
+                try:
+                    self._controller.reset()
+                except Exception as error:
+                    self._turn_off(self._controller, error)
 
     def take_changes(self) -> Changes:
         """Give what was changed since the last call, and forget it.
@@ -218,15 +210,18 @@ class ControllerChain:
         return changes
 
     def close(self) -> None:
-        """Close every controller."""
-        self._each(lambda controller: controller.close())
-        self._controllers.clear()
-        self._used.clear()
+        """Close the controller."""
+        controller, self._controller = self._controller, None
+        if controller is not None:
+            try:
+                controller.close()
+            except Exception:
+                _log.exception("%s failed to close", type(controller).__name__)
 
     def call(
         self, component: str, method: str, function: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> Any:
-        """Call a method of a component, with the hooks of the controllers around it.
+        """Call a method of a component, with the hooks of the controller around it.
 
         :param component: the component, by its attribute in the env.
         :type component: str
@@ -241,86 +236,136 @@ class ControllerChain:
         :return: its result, perhaps changed.
         :rtype: Any
         """
-        if not self._used:
-            return function(*args, **kwargs)
         call = (component, method)
         if self._reset_state is not None and call == ("transition_engine", "set_state") and args:
             args, self._reset_state = (self._reset_state, *args[1:]), None
-        shortcut, argument = _SHORTCUTS_BEFORE.get(call, ("", ""))
-        if self._any("before", shortcut):
-            args, kwargs = self._run_before(call, shortcut, argument, args, kwargs)
-        shortcut = _SHORTCUTS_AFTER.get(call, "")
-        if not self._any("after", shortcut):
+        if self._controller is None:
             return function(*args, **kwargs)
-        arguments = self._show_arguments(call, args, kwargs)
-        in_place = call == ("state_mutator", "apply")
-        before = None
+        shown = self._show_arguments(call, args, kwargs)
+        overrides = self._before(call, shown)
+        if overrides:
+            shown = {**shown, **overrides}
+            args, kwargs = self._replace_arguments(call, overrides, args, kwargs)
+        if call == ("state_mutator", "apply"):
+            return self._apply(call, function, args, kwargs, shown, bool(overrides and "state" in overrides))
         result = function(*args, **kwargs)
-        if in_place:  # RLGym ignores what it returns: it changes the state it receives
-            before, result = result, arguments["state"]
-        changed = self._run_after(call, shortcut, arguments, result)
-        if not in_place:
-            return changed
-        if changed is not result:
-            self._reset_state = changed
-        return before
+        by_agent = method in METHODS_BY_AGENT
+        original = self._names.by_key(result) if by_agent else result
+        final, changed = self._after(call, shown, original)
+        if not changed:
+            return result
+        return self._names.by_id(final) if by_agent else final
 
-    def _any(self, *hooks: str) -> bool:
-        return any(hook in self._used for hook in hooks)
+    def _apply(
+        self,
+        call: Call,
+        function: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        shown: dict[str, Any],
+        replaced: bool,
+    ) -> Any:
+        """Call the state mutator. It changes the state it receives, and RLGym ignores what it returns."""
+        result = function(*args, **kwargs)
+        state = shown["state"]
+        before = snapshot_state(state, self._codec)  # the controller may also change it in place
+        final, _ = self._after(call, shown, state, before)
+        if replaced or final is not state:
+            self._reset_state = final
+        return result
 
-    def _find_used(self) -> set[str]:
-        """The hooks that at least one controller has. Looking for them at every call would be slow."""
-        return {hook for item in self._controllers.values() for hook in _HOOKS if _has(item.controller, hook)}
+    def _before(self, call: Call, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Call ``before``, and give the whole new value of each argument it changed."""
 
-    def _run_before(
-        self, call: Call, shortcut: str, argument: str, args: tuple[Any, ...], kwargs: dict[str, Any]
+        def hook(controller: Controller, ctx: HookContext) -> tuple[Any, list[Key]]:
+            overrides = controller.before(ctx, _fresh(args))
+            return overrides, ctx.check_args(args, overrides)
+
+        ctx = self._context(call, args)
+        overrides, keys = self._try(ctx, hook)
+        if not keys:
+            return None
+        merged = ctx.merge_args(args, overrides)
+        for name, agent in keys:
+            assert name is not None
+            self._record(ctx, (name, agent), args[name], merged[name], name in _STATES)
+        return {name: merged[name] for name in overrides}
+
+    def _after(self, call: Call, args: dict[str, Any], result: Any, before: Any = None) -> tuple[Any, bool]:
+        """Call ``after``, and give the result and whether it changed."""
+        by_agent = call[1] in METHODS_BY_AGENT
+
+        def hook(controller: Controller, ctx: HookContext) -> tuple[Any, list[Key]]:
+            override = controller.after(ctx, _fresh(args), dict(result) if by_agent else result)
+            return override, ctx.check_result(result, override)
+
+        ctx = self._context(call, result)
+        override, keys = self._try(ctx, hook)
+        final = ctx.merge_result(result, override)
+        is_state = call[0] in ("transition_engine", "state_mutator") and call[1] in _RESULT_STATE
+        for key in keys:
+            self._record(ctx, key, result, final, is_state, before)
+        return final, bool(keys)
+
+    def _context(self, call: Call, original: Any) -> HookContext:
+        return HookContext(*call, original, *self._position, self._env, self._codec, self._names)
+
+    def _try(
+        self, ctx: HookContext, hook: Callable[[Controller, HookContext], tuple[Any, list[Key]]]
+    ) -> tuple[Any, list[Key]]:
+        """Call the controller, and turn it off if it fails."""
+        controller = self._controller
+        if controller is None:  # it failed just before
+            return None, []
+        returned: tuple[Any, list[Key]] = None, []
+        try:
+            returned = hook(controller, ctx)
+        except Exception as error:
+            self._turn_off(controller, error)
+        for id, error in ctx.failures:  # of the controllers inside it
+            self._turned_off(id, error)
+        return returned
+
+    def _turn_off(self, controller: Controller, error: Exception) -> None:
+        name = type(controller).__name__
+        _log.error("the controller %s failed and was turned off", name, exc_info=error)
+        self.close()
+        self._turned_off(name, error)
+
+    def _record(
+        self, ctx: HookContext, key: Key, original: Any, final: Any, is_state: bool, before: Any = None
+    ) -> None:
+        if ctx.component == "renderer":  # it isn't part of a step
+            return
+        argument, agent = key
+        where = (ctx.component, ctx.method) if argument is None else (ctx.component, ctx.method, argument)
+        if agent is not None:
+            original, final = original.get(agent), final[agent]
+        if is_state:
+            if before is None:
+                before = _NOT_STORED if original is final else snapshot_state(original, self._codec)
+            after = snapshot_state(final, self._codec)
+        else:
+            before, after = _snapshot_original(original, final), snapshot(final)
+        by = [id for credited, id in ctx.credits if credited == key] or [type(self._controller).__name__]
+        self.changes.add(_NAMES.get(where, ".".join(where)), agent, before, after, by)
+
+    def _show_arguments(self, call: Call, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
+        arguments = {**dict(zip(_ARGUMENTS[call], args, strict=False)), **kwargs}
+        for name, value in arguments.items():
+            if name in ARGUMENTS_BY_AGENT:
+                arguments[name] = self._names.by_key(value)
+            elif name == "agents":
+                arguments[name] = [self._names.key(agent) for agent in value]
+        return arguments
+
+    def _replace_arguments(
+        self, call: Call, values: dict[str, Any], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
-        originals = self._show_arguments(call, args, kwargs)
-        # A shortcut changes one argument, so the others are not copied for it.
-        names = originals if self._any("before") else (argument,)
-        copies = {name: self._copy(name in _STATES, name in _BY_AGENT, originals[name]) for name in names}
-        current = dict(originals)
-        by: dict[tuple[str, str | None], list[str]] = {}
-
-        def general(item: LoadedController) -> None:
-            ctx = self._context(call, originals, item)
-            for name, value in (item.controller.before(ctx, _fresh(current)) or {}).items():
-                if name not in current:
-                    raise ValueError(f"{'.'.join(call)} has no argument {name}")
-                change(item, name, value)
-
-        def short(item: LoadedController) -> None:
-            ctx = self._context(call, originals[argument], item)
-            value = getattr(item.controller, shortcut)(ctx, dict(current[argument]))
-            if value is not None:
-                change(item, argument, value)
-
-        def change(item: LoadedController, name: str, value: Any) -> None:
-            if name in _BY_AGENT:
-                self._check_agents(item, value, current[name])
-                current[name] = {**current[name], **value}
-                changed.extend((name, agent) for agent in value)
-            else:
-                current[name] = value
-                changed.append((name, None))
-
-        for id, item in list(self._controllers.items()):
-            changed: list[tuple[str, str | None]] = []
-            previous = dict(current)
-            for hook, run in (("before", general), (shortcut, short)):
-                if hook and _has(item.controller, hook) and not self._try(id, run, item):
-                    current, changed = previous, []
-                    break
-            for key in changed:
-                by.setdefault(key, []).append(id)
-
-        for (name, agent), ids in by.items():
-            self._record((*call, name), name in _STATES, agent, copies[name], current[name], ids)
         positions = {name: position for position, name in enumerate(_ARGUMENTS[call][: len(args)])}
         new_args, new_kwargs = list(args), dict(kwargs)
-        for name in {name for name, _ in by}:
-            value = current[name]
-            if name in _BY_AGENT:
+        for name, value in values.items():
+            if name in ARGUMENTS_BY_AGENT:
                 value = self._names.by_id(value)
             elif name == "agents":
                 value = [self._names.id(key) for key in value]
@@ -330,122 +375,10 @@ class ControllerChain:
                 new_kwargs[name] = value
         return tuple(new_args), new_kwargs
 
-    def _run_after(self, call: Call, shortcut: str, arguments: dict[str, Any], result: Any) -> Any:
-        by_agent = call[1] in _RESULT_BY_AGENT
-        is_state = call[0] in ("transition_engine", "state_mutator") and call[1] in _RESULT_STATE
-        original = current = self._names.by_key(result) if by_agent else result
-        copy = self._copy(is_state, by_agent, original)
-        by: dict[str | None, list[str]] = {}
-
-        def general(item: LoadedController) -> None:
-            shown = dict(current) if by_agent else current
-            change(item, item.controller.after(self._context(call, original, item), _fresh(arguments), shown))
-
-        def short(item: LoadedController) -> None:
-            shown = dict(current) if by_agent else current
-            change(item, getattr(item.controller, shortcut)(self._context(call, original, item), shown))
-
-        def change(item: LoadedController, value: Any) -> None:
-            nonlocal current
-            if value is None:
-                return
-            if original is None:
-                raise ValueError(f"{'.'.join(call)} returns nothing, so there is nothing to change")
-            if by_agent:
-                self._check_agents(item, value, current)
-                current = {**current, **value}
-                changed.extend(value)
-            else:
-                current = value
-                changed.append(None)
-
-        for id, item in list(self._controllers.items()):
-            changed: list[str | None] = []
-            previous = current
-            for hook, run in (("after", general), (shortcut, short)):
-                if hook and _has(item.controller, hook) and not self._try(id, run, item):
-                    current, changed = previous, []
-                    break
-            for agent in changed:
-                by.setdefault(agent, []).append(id)
-
-        if not by:
-            return result
-        for agent, ids in by.items():
-            self._record(call, is_state, agent, copy, current, ids)
-        return self._names.by_id(current) if by_agent else current
-
-    def _show_arguments(self, call: Call, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
-        arguments = {**dict(zip(_ARGUMENTS[call], args, strict=False)), **kwargs}
-        for name, value in arguments.items():
-            if name in _BY_AGENT:
-                arguments[name] = self._names.by_key(value)
-            elif name == "agents":
-                arguments[name] = [self._names.key(agent) for agent in value]
-        return arguments
-
-    def _copy(self, is_state: bool, by_agent: bool, value: Any) -> Any:
-        """Copy a value before the controllers see it, because one may change it in place."""
-        if is_state:
-            return snapshot_state(value, self._codec)
-        return {agent: snapshot(item) for agent, item in value.items()} if by_agent else snapshot(value)
-
-    def _record(
-        self, where: tuple[str, ...], is_state: bool, agent: str | None, copy: Any, current: Any, ids: list[str]
-    ) -> None:
-        if where[0] == "renderer":  # it isn't part of a step
-            return
-        name = _NAMES.get(where, ".".join(where))
-        if agent is not None:
-            self.changes.add(name, agent, copy.get(agent), snapshot(current[agent]), ids)
-        else:
-            self.changes.add(name, None, copy, self._copy(is_state, False, current), ids)
-
-    def _context(self, call: Call, original: Any, item: LoadedController) -> HookContext:
-        episode, t = self._position
-        return HookContext(*call, original, self._allowed(item), episode, t, self._codec, self._env)
-
-    def _allowed(self, item: LoadedController) -> list[str]:
-        try:
-            agents = [self._names.key(agent) for agent in self._env.agents]
-        except Exception:  # some engines don't know them before the first state
-            return []
-        return [agent for agent in agents if item.agents is None or agent in item.agents]
-
-    def _check_agents(self, item: LoadedController, overrides: Any, current: dict[str, Any]) -> None:
-        if not isinstance(overrides, Mapping):
-            raise TypeError(f"a hook returns a dict with the agents to change, not {type(overrides).__name__}")
-        known = {*current, *self._allowed(LoadedController(item.controller))}
-        for agent in cast(Mapping[Any, Any], overrides):
-            if agent not in known:
-                raise ValueError(f"there is no agent {agent}")
-            if item.agents is not None and agent not in item.agents:
-                raise ValueError(f"it changed the agent {agent}, which it wasn't given")
-
-    def _each(self, function: Callable[[Controller], None]) -> None:
-        for id, item in list(self._controllers.items()):
-            self._try(id, lambda item: function(item.controller), item)
-
-    def _try(self, id: str, function: Callable[[LoadedController], None], item: LoadedController) -> bool:
-        """Call a controller, and turn it off if it fails."""
-        try:
-            function(item)
-            return True
-        except Exception as error:
-            _log.exception("the controller %s failed and was turned off", id)
-            del self._controllers[id]
-            self._used = self._find_used()
-            try:
-                item.controller.close()
-            except Exception:
-                _log.exception("%s failed to close", id)
-            self._turned_off(id, error)
-            return False
-
 
 def _fresh(arguments: dict[str, Any]) -> dict[str, Any]:
     """Copy the dicts and lists of the arguments, so that a controller can't change them by mistake."""
     return {
-        name: dict(value) if name in _BY_AGENT else list(value) if name == "agents" else value
+        name: dict(value) if name in ARGUMENTS_BY_AGENT else list(value) if name == "agents" else value
         for name, value in arguments.items()
     }

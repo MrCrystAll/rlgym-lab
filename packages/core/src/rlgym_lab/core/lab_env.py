@@ -21,8 +21,8 @@ from rlgym_lab.core.agent_names import AgentNames
 from rlgym_lab.core.channel_formats import ChannelFormats
 from rlgym_lab.core.codec import InvalidStateError, StateCodec
 from rlgym_lab.core.components import wrap_components
-from rlgym_lab.core.control import ALTER_STATE, ControllerChain, snapshot_state
-from rlgym_lab.core.controller import LoadedController
+from rlgym_lab.core.control import ALTER_STATE, ControllerRunner, snapshot_state
+from rlgym_lab.core.controller import Controller
 from rlgym_lab.core.env_types import read_env_types
 from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
 from rlgym_lab.core.plain import describe_type, to_plain
@@ -54,8 +54,8 @@ class LabEnv(
     :type codec: StateCodec | None
     :param run: the run's id.
     :type run: str
-    :param controllers: the controllers, by id, in the order they act.
-    :type controllers: Mapping[str, LoadedController] | None
+    :param controller: what changes the env, if anything does. It can be made of several ones.
+    :type controller: Controller | None
     """
 
     def __init__(
@@ -67,7 +67,7 @@ class LabEnv(
         observers: Mapping[str, Observer] | None = None,
         codec: StateCodec[StateType, Any] | None = None,
         run: str = "run",
-        controllers: Mapping[str, LoadedController] | None = None,
+        controller: Controller | None = None,
     ) -> None:
         # RLGym.__init__ is not called: it would build a second env out of the same components.
         self.env = env
@@ -76,7 +76,7 @@ class LabEnv(
         self._observers = dict(observers or {})
         self._codec = codec
         self._names = AgentNames()
-        self._control = ControllerChain(controllers or {}, env, self._names, codec, self._controller_failed)
+        self._control = ControllerRunner(controller, env, self._names, codec, self._controller_failed)
         self._agents: list[str] = []
         self._episode = -1
         self._t = 0

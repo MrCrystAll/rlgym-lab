@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from rlgym.api import RLGym
 from rlgym_lab.core.codec import InvalidStateError, StateCodec, codec_from_dataclass
-from rlgym_lab.core.controller import Controller, HookContext, LoadedController
+from rlgym_lab.core.controller import Controller, ControllerChain, HookContext, NamedController
 from rlgym_lab.core.lab_env import LabEnv
 from rlgym_lab.core.observer import Collected, Observer, StepContext
 
@@ -106,21 +106,24 @@ CODEC: StateCodec[Any, Any] = codec_from_dataclass(State, "test/state")
 class Lab:
     def __init__(
         self,
-        *controllers: Controller | LoadedController,
+        *controllers: Controller,
         codec: StateCodec[Any, Any] | None = CODEC,
+        agents: list[str] | None = None,
+        root: Controller | None = None,
     ) -> None:
+        """Chain controllers named c0, c1… The first one may only change ``agents``. Or use ``root`` as it is."""
         self.parts: Any = Parts()
         self.events: list[tuple[str, dict[str, Any]]] = []
         self.recorder = Recorder()
         p = self.parts
         env: RLGym[Any, Any, Any, Any, Any, Any, Any, Any] = RLGym(p, p, p, p, p, p, Truncation(), p, p)  # pyright: ignore[reportArgumentType]
-        loaded = [item if isinstance(item, LoadedController) else LoadedController(item) for item in controllers]
+        named = [NamedController(f"c{i}", item, None if i else agents) for i, item in enumerate(controllers)]
         self.env = LabEnv(
             env,
             lambda kind, payload: self.events.append((kind, payload)),
             {"all": self.recorder},
             codec,
-            controllers={f"c{number}": item for number, item in enumerate(loaded)},
+            controller=root or ControllerChain(named),
         )
 
     def step(self, action: int = 1) -> Any:
@@ -155,7 +158,7 @@ def test_engine_actions_of_one_agent() -> None:
             assert ctx.agents == [b] and same(engine_actions) == {a: [2.0], b: [2.0]}
             return {b: np.array([5.0])}
 
-    lab = Lab(LoadedController(Human(), [b]))
+    lab = Lab(Human(), agents=[b])
     lab.env.reset()
     lab.step()
     assert same(lab.parts.received) == {A: [2.0], B: [5.0]}  # with the env's own ids
@@ -316,7 +319,8 @@ def test_values_changed_in_place() -> None:
     lab = Lab(Careless())
     assert same(lab.env.reset()) == {A: [99.0], B: [1.0]}
     assert lab.last.control is not None
-    assert same(lab.last.control["agents"][a]["obs"]) == {"original": [1.0], "final": [99.0], "by": ["c0"]}
+    # What it was is lost, so it is missing rather than wrong.
+    assert same(lab.last.control["agents"][a]["obs"]) == {"final": [99.0], "by": ["c0"]}
 
 
 def test_values_that_can_not_be_stored() -> None:
@@ -363,7 +367,7 @@ def test_a_controller_that_fails_is_turned_off(returned: Any, expected: str) -> 
             return {a: rewards[a] + 1}
 
     bad = Bad()
-    lab = Lab(LoadedController(bad, [a]), Good())
+    lab = Lab(bad, Good(), agents=[a])
     lab.env.reset()
     for reward in (4.0, 6.0):  # the same step goes on with the others
         assert lab.step()[1] == {A: reward, B: reward - 1}
@@ -374,13 +378,14 @@ def test_a_controller_that_fails_is_turned_off(returned: Any, expected: str) -> 
 
 def test_a_controller_that_fails_after_a_change() -> None:
     class Half(Controller):
-        def after(self, ctx: HookContext, args: dict[str, Any], result: Any) -> Any:
-            return {a: 1000.0} if ctx.method == "get_rewards" else None
-
         def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
             raise RuntimeError("oops")
 
-    lab = Lab(Half())
+    class Thousand(Controller):
+        def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
+            return {a: 1000.0}
+
+    lab = Lab(ControllerChain([NamedController("inside", Thousand()), Half()]))
     lab.env.reset()
     assert lab.step()[1] == {A: 3.0, B: 3.0}  # nothing of it is kept
     assert lab.last.control is None
@@ -471,3 +476,144 @@ def test_changes_of_a_failed_step_are_forgotten() -> None:
     lab.step()
     assert lab.last.control is not None
     assert lab.last.control["agents"] == {} and set(lab.last.control["global"]) == {"alter_state"}
+
+
+class Add(Controller):
+    def __init__(self, amount: float) -> None:
+        self.amount = amount
+        self.log: list[str] = []
+
+    def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
+        return {agent: rewards[agent] + self.amount for agent in ctx.agents}
+
+    def reset(self) -> None:
+        self.log.append("reset")
+
+    def close(self) -> None:
+        self.log.append("close")
+
+
+def reward_change(lab: Lab) -> Any:
+    assert lab.last.control is not None
+    return lab.last.control["agents"][a]["reward"]
+
+
+def test_one_controller_without_a_chain_or_a_name() -> None:
+    lab = Lab(root=Add(10))
+    lab.env.reset()
+    assert lab.step()[1] == {A: 13.0, B: 13.0}
+    assert reward_change(lab) == {"original": 3.0, "final": 13.0, "by": ["Add"]}
+
+
+def test_one_controller_that_fails() -> None:
+    class Bad(Controller):
+        def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
+            raise RuntimeError("oops")
+
+    class BadStart(Controller):
+        def reset(self) -> None:
+            raise RuntimeError("oops")
+
+    for controller in (Bad(), BadStart()):
+        for root in (controller, NamedController("named", controller)):
+            lab = Lab(root=root)
+            lab.env.reset()
+            assert lab.step()[1] == {A: 3.0, B: 3.0}
+            name = "named" if isinstance(root, NamedController) else type(controller).__name__
+            assert lab.turned_off == [{"probe": name, "error": "RuntimeError: oops"}]
+
+
+def test_chains_can_be_nested() -> None:
+    first, second, third = Add(1), Add(10), Add(100)
+    inner = ControllerChain([NamedController("x", first, [a]), NamedController("y", second)])
+    lab = Lab(root=ControllerChain([NamedController("team", inner), NamedController("z", third)]))
+    lab.env.reset()
+    assert lab.step()[1] == {A: 114.0, B: 113.0}
+    assert reward_change(lab) == {"original": 3.0, "final": 114.0, "by": ["x", "y", "team", "z"]}
+    lab.env.close()
+    assert first.log == second.log == third.log == ["reset", "close"]
+
+
+def test_a_limit_also_holds_for_the_controllers_inside() -> None:
+    class Greedy(Controller):
+        def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
+            return {b: 0.0}
+
+    inner = ControllerChain([NamedController("greedy", Greedy()), NamedController("good", Add(1))])
+    lab = Lab(root=NamedController("team", inner, [a]))
+    lab.env.reset()
+    assert lab.step()[1] == {A: 4.0, B: 3.0}  # the rest of the team goes on
+    assert [event["probe"] for event in lab.turned_off] == ["greedy"]
+
+
+def test_a_custom_controller_that_takes_turns() -> None:
+    class TakeTurns(Controller):
+        def __init__(self, *controllers: Controller) -> None:
+            self.controllers = controllers
+
+        def after(self, ctx: HookContext, args: dict[str, Any], result: Any) -> Any:
+            return self.controllers[ctx.t % 2].after(ctx, args, result)
+
+    lab = Lab(root=TakeTurns(NamedController("even", Add(100)), NamedController("odd", Add(10))))
+    lab.env.reset()
+    assert lab.step()[1][A] == 13.0 and reward_change(lab)["by"] == ["odd"]
+    assert lab.step()[1][A] == 105.0 and reward_change(lab)["by"] == ["even"]
+
+
+def test_a_custom_controller_that_mixes_answers() -> None:
+    class Average(Controller):
+        """Each controller sees the original value, unlike in a chain."""
+
+        def __init__(self, *controllers: Controller) -> None:
+            self.controllers = controllers
+
+        def on_rewards(self, ctx: HookContext, rewards: dict[str, Any]) -> Any:
+            answers: list[Any] = [controller.on_rewards(ctx, rewards) for controller in self.controllers]
+            return {agent: sum(answer[agent] for answer in answers) / len(answers) for agent in ctx.agents}
+
+    lab = Lab(root=Average(Add(10), Add(20)))
+    lab.env.reset()
+    assert lab.step()[1] == {A: 18.0, B: 18.0}
+    assert reward_change(lab) == {"original": 3.0, "final": 18.0, "by": ["Average"]}
+
+
+def test_an_answer_that_is_not_used_is_not_recorded() -> None:
+    class Ignore(Controller):
+        def after(self, ctx: HookContext, args: dict[str, Any], result: Any) -> Any:
+            NamedController("ignored", Add(1)).after(ctx, args, result)
+            return None
+
+    lab = Lab(root=Ignore())
+    lab.env.reset()
+    assert lab.step()[1] == {A: 3.0, B: 3.0}
+    assert lab.last.control is None
+
+
+def test_own_after_with_shortcuts() -> None:
+    class Both(Add):
+        def after(self, ctx: HookContext, args: dict[str, Any], result: Any) -> Any:
+            return super().after(ctx, args, result) if ctx.t != 2 else None
+
+    lab = Lab(root=Both(10))
+    lab.env.reset()
+    assert [lab.step()[1][A] for _ in range(3)] == [13.0, 5.0, 17.0]
+
+
+def test_a_state_replaced_before_the_mutator() -> None:
+    class Other(Controller):
+        def before(self, ctx: HookContext, args: dict[str, Any]) -> Any:
+            return {"state": State({a: 0.0})} if ctx.method == "apply" else None
+
+        def on_reset_state(self, ctx: HookContext, state: State) -> Any:
+            return None
+
+    lab = Lab(root=Other())
+    replaced: list[State] = []
+
+    def apply(state: State, shared_info: Any) -> None:
+        replaced.append(state)
+        state.x = {a: 8.0, b: 8.0}
+
+    lab.parts.apply = apply
+    lab.env.reset()
+    assert lab.env.state is replaced[0] and lab.env.state.x == {a: 8.0, b: 8.0}

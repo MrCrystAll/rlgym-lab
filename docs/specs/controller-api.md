@@ -25,7 +25,7 @@ after(ctx, args, result)   -> modified result
 
 `args` has the arguments by the name they have in `rlgym.api`.
 
-The shortcuts cover the common cases and are built on these:
+The shortcuts cover the common cases and are built on these: by default, `before` and `after` call the shortcut of the method. A controller that has its own `before` or `after` and also uses shortcuts calls `super().before(…)` or `super().after(…)`:
 
 | Env component | Methods with before + after hooks | Shortcuts |
 |---|---|---|
@@ -47,7 +47,7 @@ class AlwaysRight(Controller):
 ```
 
 - **Hooks return overrides**, e.g. `{"orange-0": new_engine_action}`. Anything not returned is untouched, and `None` changes nothing. A value that isn't per agent, such as a state or the shared info, is returned whole.
-- **Hooks return new values.** They never change those they receive, since the env may keep them. A state is the exception: it may be changed in place, then returned.
+- **Hooks return new values.** They never change those they receive, since the env may keep them. The state in `on_reset_state` is the exception: it may be changed in place, then returned.
 - `on_done` is called for each condition: `ctx.component` is `termination_cond` or `truncation_cond`.
 - Agents are named by their [text names](observers.md#names-of-the-agents), except in `shared_info`.
 - A hook that changes the state *passed along* changes only what components see, not the simulation. It is recorded like an obs override.
@@ -77,13 +77,31 @@ Both go through `engine.set_state`, and both record **the state the engine actua
 
 A controller can register command handlers its UI calls ("place the ball here"): UI → server → env → handler, with the same reply format as `pause`.
 
-## Chaining
+## Several controllers
 
-When several controllers change the same value, they run in **the order the user sets** at session setup. Each receives the current value and the original:
+**An env has one controller.** Using several means giving it a controller made of others, which decides what to do with them. The lab never imposes an order.
+
+`ControllerChain` is the ready-made one: it calls its controllers in series, and each receives what the previous one returned. The lab uses it for the controllers chosen at session setup, in the order the user sets.
 
 ```
 original ──value──▶ controller A ──value + original──▶ controller B ──value──▶ final
 ```
+
+Anyone can write another one, with the same public API:
+
+```python
+class TakeTurns(Controller):
+    def __init__(self, first, second):
+        self.controllers = [first, second]
+
+    def after(self, ctx, args, result):
+        return self.controllers[ctx.episode % 2].after(ctx, args, result)
+```
+
+- Such a controller calls the methods of its own ones, `reset` and `close` included, and passes `ctx` on.
+- `ctx.merge_args` and `ctx.merge_result` apply what a hook returned to the current value, e.g. to give it to the next controller.
+- **`NamedController(id, controller, agents)`** wraps one controller: it limits it to its agents, credits it in `core.control`, and turns only this one off if it fails. Without it, the controller that contains it is credited, and turned off. The controllers chosen at session setup are always wrapped.
+- They can be nested. A limit on agents also holds for every controller inside.
 
 ## Recording: `core.control`
 
@@ -108,7 +126,8 @@ Per step, only what changed. Values that belong to no agent are under `global`:
 - Any other value is named after its call, e.g. `reward_fn.get_rewards.state` for the state that only the reward function sees.
 - If a value changes several times in a step, `original` is the first one and `final` the last.
 - **An `alter_state` is in the step after it**, even without a controller. `by` is `user` for the command. If the episode ends before that step, it isn't recorded.
-- A value that can't be serialized is left out: `original` or `final` is then missing, but `by` always says who changed it.
+- `by` has the ids of the controllers that changed it, in the order they did. One without an id is there under the name of its class.
+- A value that can't be serialized is left out: `original` or `final` is then missing, but `by` always says who changed it. `original` is also missing if the controller changed the value in place.
 - Changes made while rendering are not recorded: they belong to no step.
 - `core.control` is present only at the steps where something changed, and can't be turned off. Its format is `map<str,any>`, because its values depend on what was changed.
 

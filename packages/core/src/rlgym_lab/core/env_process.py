@@ -20,7 +20,7 @@ from typing import Any, TypeVar
 from rlgym.api import RLGym
 from rlgym_lab.core.codec import InvalidStateError, StateCodec, merge_patch
 from rlgym_lab.core.connection import Address, CommandError, EnvConnection
-from rlgym_lab.core.controller import Controller, LoadedController
+from rlgym_lab.core.controller import Controller, ControllerChain, NamedController
 from rlgym_lab.core.discovery import Plugin, discover_plugins
 from rlgym_lab.core.hello import describe_env
 from rlgym_lab.core.lab_env import LabEnv
@@ -225,15 +225,15 @@ def load_observers(ids: list[str] | None, plugins: list[Plugin]) -> tuple[dict[s
 
 def load_controllers(
     choices: list[ControllerChoice], plugins: list[Plugin]
-) -> tuple[dict[str, LoadedController], dict[str, str]]:
+) -> tuple[list[NamedController], dict[str, str]]:
     """Load controllers from the installed plugins.
 
     :param choices: the controllers, in the order they act.
     :type choices: list[ControllerChoice]
     :param plugins: the installed plugins.
     :type plugins: list[Plugin]
-    :return: the controllers by id, in the same order, and why the others couldn't be loaded.
-    :rtype: tuple[dict[str, LoadedController], dict[str, str]]
+    :return: the controllers, in the same order, and why the others couldn't be loaded.
+    :rtype: tuple[list[NamedController], dict[str, str]]
     """
     entries = {
         controller.id: controller.entry
@@ -243,7 +243,7 @@ def load_controllers(
     }
     agents = {choice.id: choice.agents for choice in choices}
     loaded, failed = _load_probes("controller", Controller, list(agents), entries)
-    return {id: LoadedController(controller, agents[id]) for id, controller in loaded.items()}, failed
+    return [NamedController(id, controller, agents[id]) for id, controller in loaded.items()], failed
 
 
 def _load_probes(
@@ -430,7 +430,9 @@ def run_env(settings: EnvSettings, connection: EnvConnection) -> None:
     observers, failed = load_observers(settings.observers, plugins)
     controllers, not_loaded = load_controllers(settings.controllers, plugins)
     failed.update(not_loaded)
-    env = LabEnv(user_env, connection.send, observers, codec, settings.run, controllers)
+    env = LabEnv(
+        user_env, connection.send, observers, codec, settings.run, ControllerChain(controllers) if controllers else None
+    )
     try:
         connection.send("hello", describe_env(env, codec, adapter.distribution if adapter and codec else None))
         for id, error in failed.items():
