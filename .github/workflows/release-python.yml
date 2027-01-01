@@ -5,6 +5,7 @@
 # Each package needs its own trusted publisher on pypi.org before its first release.
 # Publish rlgym-lab first: the others depend on it, and the install check looks for it on PyPI.
 name: Release a Python package
+run-name: Release ${{ inputs.package }}
 
 on:
   workflow_dispatch:
@@ -12,7 +13,7 @@ on:
       package:
         description: Package to publish
         type: choice
-        options: [rlgym-lab, rlgym-lab-channels]
+        options: [rlgym-lab, rlgym-lab-channels, rlgym-lab-cartpole]
 
 permissions:
   contents: read

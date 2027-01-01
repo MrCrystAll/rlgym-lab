@@ -1021,10 +1021,14 @@ sdist = { url = "https://files.pythonhosted.org/packages/b0/b1/99eb0201c0a88d358
 
 [[package]]
 name = "rlgym-cartpole"
-version = "0.1.0"
-source = { git = "https://github.com/MrCrystAll/RLGym-Extra-Envs?subdirectory=cartpole&rev=5b93030fe653d276db6622a0f5146a4ef189209b#5b93030fe653d276db6622a0f5146a4ef189209b" }
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "rlgym" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2d/37/58d8e39d9c16f6d3fa76aceb98d592003d7cd8e7fafd54fa91ce4c5bda66/rlgym_cartpole-1.0.0.tar.gz", hash = "sha256:3438e232970c2eb95e92006e3fd3dffdaeb6f6ce4f3525ccd3a1bd89ddb60264", size = 8048, upload-time = "2027-01-01T09:02:23.591Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fc/8a/60d87a1f86a4172f13b6457ed30e5fb5fe09f640e56c60259dd883d0f830/rlgym_cartpole-1.0.0-py3-none-any.whl", hash = "sha256:4ae0391247dc8bee21ddeb8661f685d2c81f5bd3bb06ba006af98af47daafab2", size = 12783, upload-time = "2027-01-01T09:02:22.656Z" },
 ]
 
 [[package]]
@@ -1061,7 +1065,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.12" },
-    { name = "rlgym-cartpole", git = "https://github.com/MrCrystAll/RLGym-Extra-Envs?subdirectory=cartpole&rev=5b93030fe653d276db6622a0f5146a4ef189209b" },
+    { name = "rlgym-cartpole", specifier = ">=1,<2" },
     { name = "rlgym-lab", editable = "packages/core" },
 ]
 

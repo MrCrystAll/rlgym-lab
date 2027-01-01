@@ -6,8 +6,6 @@ members = ["packages/*"]
 rlgym-lab = { workspace = true }
 rlgym-lab-cartpole = { workspace = true }
 rlgym-lab-channels = { workspace = true }
-# Not on PyPI yet.
-rlgym-cartpole = { git = "https://github.com/MrCrystAll/RLGym-Extra-Envs", subdirectory = "cartpole", rev = "5b93030fe653d276db6622a0f5146a4ef189209b" }
 
 [dependency-groups]
 dev = ["numpy", "pyright", "pytest", "ruff", "rlgym-lab", "rlgym-lab-cartpole", "rlgym-lab-channels", "tomli; python_version < '3.11'"]

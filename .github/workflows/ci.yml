@@ -46,9 +46,7 @@ jobs:
         shell: bash
         run: |
           uv venv wheel-env
-          # Not on PyPI yet: take the version the lock file has.
-          cartpole=$(uv export --frozen --no-hashes | grep '^rlgym-cartpole @ ')
-          uv pip install --python wheel-env numpy pytest tomli "$cartpole" wheels/*.whl
+          uv pip install --python wheel-env numpy pytest tomli wheels/*.whl
           uv run --no-project --python wheel-env pytest
 
   frontend:
