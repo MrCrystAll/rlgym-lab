@@ -54,7 +54,14 @@ A space is sent as the env gives it. One that isn't [plain](observers.md) is `nu
 
 `step` takes `n`, 1 by default, and replies once the steps are done. Other commands wait until then, so use `resume` for anything that must be paused.
 
-`set_state` and `alter_state` reply with the state the engine actually applied.
+`set_state` and `alter_state` take one of two arguments:
+
+- `patch`: changes to the current state, as a [JSON Merge Patch](state-codec.md#how-the-core-uses-it). `null` removes a key, so a patch can't set a field to `null`.
+- `state`: a whole state, such as one from a recording.
+
+They reply with the same fields as above, plus `state`: the state the engine actually applied. A refused state changes nothing.
+
+`alter_state` needs a running episode, and can't add or remove agents: only `set_state` can. It doesn't rebuild the obs, because an obs builder may remember its calls, such as one that stacks frames. The agents act once more on the obs they already have, which are also the recorded ones, and see the change after the next step.
 
 In the envelope of a command, `kind` is its name; the payload holds its arguments.
 
@@ -66,7 +73,9 @@ The reply has the kind `reply` and the payload `{id, ok, result | error}`. `id` 
 | `invalid_argument` | an argument is missing, unknown or has a wrong value |
 | `not_allowed_in_mode` | not in the sandbox |
 | `unknown_agent`, `unknown_controller` | there is none with this name |
-| `invalid_state` | the state doesn't fit the codec |
+| `invalid_state` | the state doesn't fit the codec, or `alter_state` would add or remove agents |
+| `no_codec` | the env has no adapter for its state, so the state can't be changed |
+| `no_episode` | `alter_state` outside an episode |
 | `no_actions` | the env has no action function |
 | `env_error` | the user's code raised an error. A `log` event has the traceback |
 | `timeout` | no reply in time |

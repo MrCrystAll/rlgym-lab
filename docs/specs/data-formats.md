@@ -176,16 +176,20 @@ Two steps, and where the env is after them:
  "payload": {"id": 3, "ok": true, "result": {"episode": 8, "t": 2, "running": true, "playing": false}}}
 ```
 
-The server moves the ball up, and the env replies with the state the engine applied:
+Moving CartPole's cart. The engine keeps it inside its limit, so the state in the reply isn't the one that was asked:
 
 ```json
 {"v": 0, "kind": "set_state", "session": "s-1734", "env": 0, "seq": 4, "time": 1766225020.100,
- "payload": {"state": {"...": "codec output"}}}
+ "payload": {"patch": {"cart": {"x": 50.0}, "pole": {"theta": 0.1}}}}
 ```
 
 ```json
 {"v": 0, "kind": "reply", "session": "s-1734", "env": 0, "seq": 4, "time": 1766225020.104,
- "payload": {"id": 4, "ok": true, "result": {"state": {"...": "codec output"}}}}
+ "payload": {"id": 4, "ok": true, "result": {
+   "episode": 9, "t": 0, "running": true, "playing": false,
+   "state": {"config": {"x_threshold": 2.4, "theta_threshold": 0.20943951023931953},
+             "pole": {"mass": 0.1, "length": 0.5, "theta": 0.1, "theta_dot": 0.0},
+             "cart": {"mass": 1.0, "x": 2.4, "x_dot": 0.0}}}}}
 ```
 
 A command that fails:
