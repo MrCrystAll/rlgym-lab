@@ -30,7 +30,7 @@ In messages and recordings, `shared` is called `global`:
 
 ## 2. `hello`
 
-The first event of an env. This env has no converters.
+What an env says once it is ready. This env has no converters.
 
 ```json
 {
@@ -134,7 +134,7 @@ After a set_state: `"started_by": "set_state"`, `"continues_from": {"episode": 6
 
 Orange's policy `action` is `null` because the human player supplied the engine action directly, skipping the action parser for that agent. The recorder saves `payload` as it is.
 
-## 6. `episode_end` and `alert`
+## 6. `episode_end`, `alert`, `log` and `bye`
 
 ```json
 {"v": 0, "kind": "episode_end", "session": "s-1734", "env": 0, "seq": 1503, "time": 1766225019.880,
@@ -148,7 +148,33 @@ Orange's policy `action` is `null` because the human player supplied the engine 
              "message": "NaN in core.obs for blue-0 (index 41)"}}
 ```
 
+```json
+{"v": 0, "kind": "log", "session": "s-1734", "env": 0, "seq": 1504, "time": 1766225020.310,
+ "payload": {"level": "error",
+             "message": "the env failed and was paused: ValueError: wrong shape",
+             "details": "Traceback (most recent call last):\n  ..."}}
+```
+
+`bye` is the last event of an env. After a normal stop, `error` is `null`:
+
+```json
+{"v": 0, "kind": "bye", "session": "s-1734", "env": 0, "seq": 0, "time": 1766225020.512,
+ "payload": {"error": "the env factory my_bot.env:build_env failed: RuntimeError: no model found"}}
+```
+
 ## 7. Commands and replies
+
+Two steps, and where the env is after them:
+
+```json
+{"v": 0, "kind": "step", "session": "s-1734", "env": 0, "seq": 3, "time": 1766225019.900,
+ "payload": {"n": 2}}
+```
+
+```json
+{"v": 0, "kind": "reply", "session": "s-1734", "env": 0, "seq": 3, "time": 1766225019.931,
+ "payload": {"id": 3, "ok": true, "result": {"episode": 8, "t": 2, "running": true, "playing": false}}}
+```
 
 The server moves the ball up, and the env replies with the state the engine applied:
 
@@ -170,7 +196,20 @@ A command that fails:
              "error": {"code": "no_actions", "message": "This env has no action function, so it can't step."}}}
 ```
 
-## 8. What *process* publishes
+## 8. Settings of an env process
+
+One line on its stdin. `actions` is `null` without an action function, and `observers` is `null` for the built-in ones.
+
+```json
+{"parent": 18244,
+ "address": {"events": "tcp://127.0.0.1:51240", "commands": "tcp://127.0.0.1:51241", "password": "Zk9…"},
+ "session": "s-1734", "factory": "my_bot.env:build_env", "actions": "my_bot.env:choose_actions",
+ "observers": ["core.state", "core.obs", "touch-tracker"], "env": 0, "run": "r-20261220-01"}
+```
+
+`parent` is the process id of the server.
+
+## 9. What *process* publishes
 
 The touch tracker reads `channels["touch-tracker"]`, updates its counts (reset on `episode_start`), and publishes on `plugins/touch-tracker/live`:
 
@@ -180,7 +219,7 @@ The touch tracker reads `channels["touch-tracker"]`, updates its counts (reset o
 
 The returns processor adds up each agent's rewards over the episode. It publishes on `core/returns`, e.g. `{"returns": {"blue-0": 4.81, "orange-0": 0.0}}`, and saves the final values with the episode. It runs here because `core.rewards` is announced as `float64`. When rewards are not one number per agent, it is off and the UI says why; a plugin can summarise other reward types and publish on its own topic.
 
-## 9. WebSocket
+## 10. WebSocket
 
 ```json
 {"op": "subscribe", "topic": "plugins/touch-tracker/live", "max_hz": 10}
@@ -199,7 +238,7 @@ Raw steps for debugging views, filtered to the channels needed:
  "fields": ["channels.core.rewards", "channels.touch-tracker"]}
 ```
 
-## 10. REST
+## 11. REST
 
 - `GET /plugins/touch-tracker/episodes/7`: the tracker's full per-step results.
 - `GET /episodes/7/steps?from=100&to=140&fields=channels.core.state`: recorded records.
