@@ -177,6 +177,24 @@ class LabEnv(
         self._start_episode("set_state", origin, obs)
         return obs
 
+    def alter_state(self, desired_state: StateType) -> StateType:
+        """Change the world between two steps. The episode continues.
+
+        Only the engine is told: the obs builder isn't called again, since it may remember its
+        calls. So the agents act once more on the obs they already have, which is also the one
+        that was recorded, and see the change after the next step.
+
+        :param desired_state: the state to put the engine in.
+        :type desired_state: StateType
+        :return: the state the engine actually applied.
+        :rtype: StateType
+        :raises RuntimeError: if no episode is running.
+        """
+        if not self._running:
+            raise RuntimeError("no episode is running, so there is nothing to alter")
+        self.env.transition_engine.set_state(desired_state, self.env.shared_info)
+        return self.env.state
+
     def step(
         self, actions: dict[AgentID, ActionType]
     ) -> tuple[dict[AgentID, ObsType], dict[AgentID, RewardType], dict[AgentID, bool], dict[AgentID, bool]]:

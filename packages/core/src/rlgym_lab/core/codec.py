@@ -8,7 +8,7 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from functools import cached_property
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar, cast
 
 from pydantic import PydanticUserError, TypeAdapter, ValidationError
 from rlgym_lab.core.errors import describe_errors
@@ -123,6 +123,29 @@ class StateCodec(ABC, Generic[StateT, ModelT]):
         :rtype: dict[str, Any]
         """
         return self._adapter.json_schema()
+
+
+def merge_patch(data: Any, patch: Any) -> Any:
+    """Apply an edit to plain data, as JSON Merge Patch (RFC 7386) describes it.
+
+    Dicts are merged, and everything else is replaced whole, lists included. ``None`` removes a key.
+
+    :param data: the data. It is not changed.
+    :type data: Any
+    :param patch: the edit, such as ``{"ball": {"position": [0, 0, 500]}}``.
+    :type patch: Any
+    :return: the edited data.
+    :rtype: Any
+    """
+    if not isinstance(patch, dict):
+        return patch
+    merged: dict[str, Any] = dict(cast(dict[str, Any], data)) if isinstance(data, dict) else {}
+    for key, value in cast(dict[str, Any], patch).items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = merge_patch(merged.get(key), value)
+    return merged
 
 
 def codec_from_dataclass(state_type: type[StateT], id: str, version: int = 1) -> StateCodec[StateT, StateT]:
