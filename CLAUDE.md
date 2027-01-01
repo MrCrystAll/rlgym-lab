@@ -24,7 +24,7 @@ The specs are the source of truth for formats and APIs. If code and a spec disag
 
 The **monorepo skeleton** is in place: `packages/` (Python), `frontend/` (SDK and Angular shell), `desktop/` (Tauri), and the dev container. `README.md` has the layout and commands.
 
-**Phase 1** has started: plugin discovery is in `packages/core` (`discovery.py`, `manifest.py`, `capabilities.py`), and so are the state codecs (`codec.py`), the observers (`observer.py`) and the wrapper around the user's env (`lab_env.py`). The built-in `core.*` channels are in `packages/channels`, except `core.control`, which comes with the controllers.
+**Phase 1** has started: plugin discovery is in `packages/core` (`discovery.py`, `manifest.py`, `capabilities.py`), and so are the state codecs (`codec.py`), the observers (`observer.py`) and the wrapper around the user's env (`lab_env.py`). The built-in `core.*` channels are in `packages/channels`, except `core.control`, which comes with the controllers. `packages/cartpole` is the CartPole adapter (`rlgym-lab-cartpole`); the env it reads, `rlgym-cartpole`, is installed from GitHub because it isn't on PyPI yet.
 
 **CI** (`.github/workflows/ci.yml`) runs every check on Windows and Linux, and opens the packaged app (`desktop/check-app.mjs`). `release-python.yml` publishes one Python package to PyPI; only the maintainer starts it. `release-app.yml` publishes the desktop app on GitHub Releases, also started by hand; installed apps then offer the update (`desktop/src/updates.rs`, `update-bar.ts`). `rlgym-lab` 0.0.1 is published, to hold the name. The license is GPL-3.0-or-later.
 

@@ -1,0 +1,11 @@
+[plugin]
+id = "cartpole"
+kind = "adapter"
+name = "CartPole"
+
+[compat]
+core = ">=0.0.1,<0.1"
+
+[adapter]
+state_type = "rlgym.cartpole.api.state:CartPoleState"
+entry = "rlgym_lab.cartpole:CartPoleCodec"
