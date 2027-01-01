@@ -6,19 +6,26 @@ Transport decided in [ADR 004](../adr/004-env-server-transport.md) and [ADR 005]
 Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger server  ◀── REST + WebSocket ──▶  UI
 ```
 
+## Connection (env ↔ server)
+
+- **The server listens and the env connects to it**, with two sockets: events (env PUSH → server PULL) and commands (server ROUTER ↔ env DEALER). One server can then handle several envs: the env's number is the routing id of its DEALER socket.
+- **Both sockets ask for a password** (ZMQ's PLAIN, user `rlgym-lab`). The server creates it for each session, as 32 random bytes in URL-safe base64, and never writes it to a log. A wrong or missing password is refused before any message is read. See [ADR 019](../adr/019-server-access.md#sockets-of-the-envs).
+
 ## Envelope (every env ↔ server message)
 
-`v` protocol version · `kind` · `session` · `env` · `seq` (per env, so gaps are detected) · `time` · `payload`
+`v` protocol version · `kind` · `session` · `env` · `seq` · `time` · `payload`
+
+`seq` starts at 0 and is counted by the sender, separately for the events, the commands and the replies of each env. A gap in the events means that some were lost.
 
 **A message is two ZMQ frames,** each encoded with msgpack: the envelope without its `payload`, then the payload. The recorder can then write the payload's bytes without decoding them. The examples show both as one object.
 
-**Versioning:** `hello` carries the protocol version; a major mismatch is refused with a clear message.
+**Versioning:** every message carries the protocol version, so `hello` already does; a major mismatch is refused with a clear message.
 
 ## Events (env → server, PUSH / PULL)
 
 | Kind | Payload |
 |---|---|
-| `hello` | adapter + version, rlgym version, agents, spaces, capabilities it provides, converters available (id, version, type, reversible or not) |
+| `hello` | versions of the core, `rlgym-api` and the adapter, state codec, agents, obs and action space of each agent, `env.*` capabilities, converters available (id, version, type, reversible or not). [Example](data-formats.md#2-hello) |
 | `channels` | name + format of each channel; sent before the first step, and again when a new one appears or a [format](observers.md#formats) gets more precise or was wrong. A converted value's format is `converter:<id>@<version>` |
 | `episode_start` | run, episode, started by (`reset` / `set_state`), continues from, agents |
 | `step` | identity + channels |
@@ -28,7 +35,9 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 | `probe_disabled` | probe id + error |
 | `log`, `bye` | |
 
-## Commands (server → env, DEALER / ROUTER, each gets a reply)
+A space is sent as the env gives it. One that isn't [plain](observers.md) is `null`, with a warning. Many engines only know their agents after a reset, so the env is reset once before `hello`.
+
+## Commands (server → env, ROUTER / DEALER, each gets a reply)
 
 | Command | Effect |
 |---|---|
@@ -42,7 +51,13 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 
 `set_state` and `alter_state` reply with the state the engine actually applied.
 
-Reply: `{id, ok, result | error}`. Errors: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `no_actions`, `timeout`.
+In the envelope of a command, `kind` is its name; the payload holds its arguments.
+
+The reply has the kind `reply` and the payload `{id, ok, result | error}`. `id` is the `seq` of the command, and `error` is `{code, message}`, where `message` is for the user. [Examples](data-formats.md#7-commands-and-replies)
+
+Error codes: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `no_actions`, `timeout`.
+
+The server answers `timeout` itself, when the env isn't connected or doesn't reply in time. The env may still carry out the command later; its late reply is ignored.
 
 **Flow control:** sandbox and replay never drop events (the env waits). Live mode, later, drops events and reports how many.
 

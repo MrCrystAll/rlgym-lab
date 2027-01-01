@@ -102,6 +102,11 @@ class LabEnv(
         return self.env.agents
 
     @property
+    def agent_keys(self) -> dict[AgentID, str]:
+        """The name of each agent in messages, by its id in the env."""
+        return {agent: self._key(agent) for agent in self.env.agents}
+
+    @property
     def state(self) -> StateType:
         """The state of the env."""
         return self.env.state

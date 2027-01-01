@@ -13,7 +13,7 @@ Run ── 1 : many ── Episode ── 1 : many ── Step ── 1 : many �
 - `run_id`, `schema_version`
 - `created_at`, `mode`: `sandbox` / `replay` / `live`
 - **channels recorded:** names and formats, from the `channels` announcements. A converted value's format names its converter and version
-- env adapter name + version, rlgym version
+- env adapter name + version, `rlgym-api` version
 - **env:** factory, components, `config` dicts, code version. See [Env config](env-config.md)
 - agents (id ↔ string key), obs and action spaces
 - **policy** (all optional): format, checkpoint path, hash; where it was trained (training project / run / session)
