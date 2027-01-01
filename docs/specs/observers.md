@@ -57,11 +57,27 @@ class TouchTracker(Observer):
 | `any` | values with nothing in common | `int \| str` |
 | `null` | only null so far | |
 
-- **`Any` means "look at the values"**, e.g. for obs and rewards, whose types depend on the env. The lab warns if those change type.
+- **`Any` means "look at the values"**. The lab warns if those change type.
 - Values can't show that keys may change, nor which codec made a state. Only the return type can.
-- The lab doesn't check the values against the type, to keep *collect* cheap. A type checker does.
+- The lab doesn't check the values against the observer's type, to keep *collect* cheap. A type checker does.
 - A type that can't be read when the env runs (e.g. imported under `if TYPE_CHECKING:`) logs a warning, and the values are used.
-- **A format is announced again when it gets more precise.** At `t = 0`, actions and rewards are still `null`, so theirs comes with the first real step. Integers that become floats also count as more precise, not as a change of type.
+- **All agents share one format.** If they only differ in size, the first size seen is announced; if they differ in type, `any`. The values themselves are always exact.
+- **A format is announced again when it gets more precise, or was wrong.** At `t = 0`, actions and rewards are still `null`, so if their types tell nothing, their format comes with the first real step. Integers that become floats also count as more precise, not as a change of type.
+
+### Values whose type depends on the env
+
+An observer can't know the types of the env's obs, actions and rewards. It uses these names instead, e.g. `Collected[EnvReward, None]`, and the lab reads the type that the env declares:
+
+| Name | Read from |
+|---|---|
+| `EnvObs` | the obs builder: what `build_obs` returns |
+| `EnvAction` | the action parser: the actions `parse_actions` receives |
+| `EnvEngineAction` | the action parser: what `parse_actions` returns |
+| `EnvReward` | the reward function: what `get_rewards` returns |
+
+- **The method's types come first**, e.g. `-> dict[str, float]`, then those of its class, e.g. `RewardFunction[str, MyState, float]`. The user changes nothing in their env.
+- **The values win over the env's types.** They are compared at each step. If they don't match, the lab warns once and announces the format of the values.
+- Types that tell nothing are ignored without a warning, and the values are used: no type, `Any`, a numpy array (its shape is missing) or a custom class.
 
 ## Rules for every observer
 

@@ -12,19 +12,19 @@ A format is a name, or a dict with the format of each key:
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from functools import reduce
 from inspect import unwrap
 from types import UnionType
 from typing import Annotated, Any, Literal, TypeAlias, TypeVar, Union, cast, get_args, get_origin
 
-from rlgym_lab.core.codec import StateCodec
 from rlgym_lab.core.plain import is_array
 from typing_extensions import NotRequired, Required, get_type_hints, is_typeddict
 
 Format: TypeAlias = Union[str, dict[str, "Format"]]  # noqa: UP007 - "str | …" fails at runtime with a name in quotes
 
-STATE = "rlgym-lab state"  # marks the type of an encoded state
+# They mark the types of values whose format depends on the env, such as EncodedState.
+STATE, OBS, ACTION, ENGINE_ACTION, REWARD = _MARKS = ("state", "obs", "action", "engine action", "reward")
 UNKNOWN = "?"  # stands for a part that has to be found from the values. Never announced
 
 _NAMES: dict[type[Any], str] = {bool: "bool", int: "int64", float: "float64", str: "str", type(None): "null"}
@@ -97,6 +97,11 @@ def merge_formats(known: Format, new: Format) -> Format | None:
                 return None
             merged[key] = part
         return merged
+    if isinstance(known, str) and known.startswith("map<str,") and isinstance(new, dict):
+        items = common_format([known[8:-1], *new.values()])
+        if not isinstance(items, str):
+            items = "any"
+        return None if items == "any" and known != "map<str,any>" else f"map<str,{items}>"
     if isinstance(known, dict) or isinstance(new, dict):
         return None
     if {known, new} == {"int64", "float64"}:
@@ -111,31 +116,33 @@ def _without_size(name: str) -> str:
     return re.sub(r"\d+(?=[,\]])", "", name)
 
 
-def return_type(function: Callable[..., Any]) -> Any:
-    """Read the return type of a function, and only that one: the others may not exist at runtime.
+def annotation(function: Callable[..., Any], name: str) -> Any:
+    """Read one type of a function, and only that one: the others may not exist at runtime.
 
     :param function: the function.
     :type function: Callable[..., Any]
+    :param name: the argument, or ``return``.
+    :type name: str
     :return: the type, or None if there is none.
     :rtype: Any
     :raises NameError: if it uses a name that only exists for type checkers.
     """
     function = unwrap(function)
 
-    def only_return() -> None: ...
+    def only_one() -> None: ...
 
-    only_return.__annotations__ = {key: item for key, item in function.__annotations__.items() if key == "return"}
+    only_one.__annotations__ = {key: item for key, item in function.__annotations__.items() if key == name}
     names = getattr(function, "__globals__", {})
-    return get_type_hints(only_return, globalns=names, include_extras=True).get("return")
+    return get_type_hints(only_one, globalns=names, include_extras=True).get(name)
 
 
-def format_of_type(kind: Any, codec: StateCodec[Any, Any] | None = None) -> Format:
+def format_of_type(kind: Any, env: Mapping[str, Format] | None = None) -> Format:
     """Find the format of the values of a type.
 
     :param kind: the type.
     :type kind: Any
-    :param codec: the codec of the env's state, if there is one.
-    :type codec: StateCodec | None
+    :param env: the known formats of the values that depend on the env, by mark.
+    :type env: Mapping[str, Format] | None
     :return: its format, with :data:`UNKNOWN` where only the values can tell, such as for ``Any``.
     :rtype: Format
     :raises TypeError: if no plain value has this type.
@@ -146,28 +153,29 @@ def format_of_type(kind: Any, codec: StateCodec[Any, Any] | None = None) -> Form
     if kind in (Any, object) or isinstance(kind, TypeVar) or _is_from_numpy(kind) or _is_from_numpy(origin):
         return UNKNOWN
     if hasattr(kind, "__value__"):  # "type X = …". Its class isn't the same in typing and typing_extensions
-        return format_of_type(kind.__value__, codec)
+        return format_of_type(kind.__value__, env)
     if origin is Annotated:
-        if STATE in args[1:]:
-            return "any" if codec is None else f"codec:{codec.id}@{codec.version}"
-        return format_of_type(args[0], codec)
+        for note in args[1:]:
+            if isinstance(note, str) and note in _MARKS:
+                return (env or {}).get(note, UNKNOWN)
+        return format_of_type(args[0], env)
     if origin in (Required, NotRequired):
-        return format_of_type(args[0], codec)
+        return format_of_type(args[0], env)
     if origin in (Union, UnionType):
-        formats = [format_of_type(arg, codec) for arg in args]
+        formats = [format_of_type(arg, env) for arg in args]
         return UNKNOWN if UNKNOWN in formats else common_format(formats)
     if origin is Literal:
         return common_format(map(format_of, args))
     if is_typeddict(kind):
-        return {key: format_of_type(item, codec) for key, item in get_type_hints(kind, include_extras=True).items()}
+        return {key: format_of_type(item, env) for key, item in get_type_hints(kind, include_extras=True).items()}
     if kind is dict or origin is dict:
         key, item = args or (str, Any)
         if key is not str:
             raise TypeError(f"{kind} has keys that aren't text")
-        items = format_of_type(item, codec)
+        items = format_of_type(item, env)
         return f"map<str,{items if isinstance(items, str) and items != UNKNOWN else 'any'}>"
     if kind in (list, tuple) or origin in (list, tuple):
-        formats = [format_of_type(arg, codec) for arg in args if arg is not Ellipsis]
+        formats = [format_of_type(arg, env) for arg in args if arg is not Ellipsis]
         if not formats or not all(map(is_known, formats)):
             return UNKNOWN
         items = common_format(formats)

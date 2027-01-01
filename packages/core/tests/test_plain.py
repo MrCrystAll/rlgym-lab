@@ -7,15 +7,15 @@ from typing import Annotated, Any, Literal, Optional, TypedDict, cast
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from rlgym_lab.core.codec import codec_from_dataclass
 from rlgym_lab.core.formats import (
+    STATE,
+    annotation,
     common_format,
     fill_unknown,
     format_of,
     format_of_type,
     is_known,
     merge_formats,
-    return_type,
 )
 from rlgym_lab.core.observer import Collected, EncodedState
 from rlgym_lab.core.plain import NotPlainError, to_plain
@@ -139,6 +139,12 @@ def test_formats(value: Any, expected: Any) -> None:
         ({"x": "bool", "y": "str"}, {"x": "bool"}, {"x": "bool", "y": "str"}),
         ({"x": "bool"}, {"x": "str"}, None),
         ({"x": "bool"}, "str", None),
+        ("map<str,float64>", {"a": "float64", "b": "int64"}, "map<str,float64>"),
+        ("map<str,int64>", {"a": "float64"}, "map<str,float64>"),
+        ("map<str,map<str,int64>>", {"a": {"b": "int64"}}, "map<str,map<str,int64>>"),
+        ("map<str,any>", {"a": "bool", "b": "str"}, "map<str,any>"),
+        ("map<str,float64>", {}, "map<str,float64>"),
+        ("map<str,float64>", {"a": "str"}, None),
     ],
 )
 def test_merging_formats(known: Any, new: Any, expected: Any) -> None:
@@ -194,7 +200,7 @@ class Position:
     ],
 )
 def test_formats_of_types(kind: Any, expected: Any) -> None:
-    assert format_of_type(kind, codec_from_dataclass(Position, "test/position")) == expected
+    assert format_of_type(kind, {STATE: "codec:test/position@1"}) == expected
 
 
 @pytest.mark.parametrize("kind", [Custom, set[int], dict[int, str], bytes, Position])
@@ -221,14 +227,14 @@ def test_filling_what_a_type_does_not_tell() -> None:
     assert fill_unknown(declared, {"a": "str", "b": "null"}) == {"a": "str", "b": "bool", "c": {"d": "null"}}
 
 
-def test_only_the_return_type_is_read() -> None:
+def test_only_one_type_is_read() -> None:
     # Arguments are often typed with names that only type checkers have.
     def collect(step: "OnlyForTypeCheckers") -> "Collected[Part, None] | None": ...  # type: ignore  # noqa: F821
 
     def untyped(step): ...  # type: ignore
 
-    assert return_type(collect) == Collected[Part, None] | None  # pyright: ignore
-    assert return_type(untyped) is None  # pyright: ignore
+    assert annotation(collect, "return") == Collected[Part, None] | None  # pyright: ignore
+    assert annotation(untyped, "return") is None  # pyright: ignore
 
 
 def test_common_format_of_the_agents() -> None:

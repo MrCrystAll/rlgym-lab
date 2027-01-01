@@ -22,6 +22,8 @@ Generated from the docstrings. It grows with the core.
 
 ::: rlgym_lab.core.channel_formats
 
+::: rlgym_lab.core.env_types
+
 ::: rlgym_lab.core.lab_env
 
 ::: rlgym_lab.core.components

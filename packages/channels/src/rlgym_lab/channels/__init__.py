@@ -7,7 +7,16 @@ the step it receives.
 import logging
 from typing import Any, TypedDict, cast
 
-from rlgym_lab.core.observer import Collected, EncodedState, Observer, StepContext
+from rlgym_lab.core.observer import (
+    Collected,
+    EncodedState,
+    EnvAction,
+    EnvEngineAction,
+    EnvObs,
+    EnvReward,
+    Observer,
+    StepContext,
+)
 from rlgym_lab.core.plain import NotPlainError, to_plain
 
 _log = logging.getLogger(__name__)
@@ -22,8 +31,8 @@ class StateValues(TypedDict):
 class ActionValues(TypedDict):
     """The values of ``core.actions``, for one agent."""
 
-    action: Any
-    engine_action: Any
+    action: EnvAction
+    engine_action: EnvEngineAction
 
 
 class DoneValues(TypedDict):
@@ -44,7 +53,7 @@ class State(Observer):
 class Obs(Observer):
     """``core.obs``: the obs of each agent, built from this step's state."""
 
-    def collect(self, step: StepContext) -> Collected[Any, None]:
+    def collect(self, step: StepContext) -> Collected[EnvObs, None]:
         """Record the obs."""
         return Collected(agents={agent: step.obs.get(agent) for agent in step.agents})
 
@@ -66,7 +75,7 @@ class Actions(Observer):
 class Rewards(Observer):
     """``core.rewards``: the reward of each agent, in whatever format the env uses."""
 
-    def collect(self, step: StepContext) -> Collected[Any, None]:
+    def collect(self, step: StepContext) -> Collected[EnvReward, None]:
         """Record the rewards."""
         rewards = step.rewards or {}
         return Collected(agents={agent: rewards.get(agent) for agent in step.agents})
