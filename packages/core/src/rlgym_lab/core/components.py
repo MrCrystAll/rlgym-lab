@@ -18,8 +18,8 @@ COMPONENTS: dict[str, tuple[str, ...]] = {
     "renderer": ("render",),
 }
 
-Intercept = Callable[[str, str, Callable[[], Any]], Any]
-"""Receives the component's attribute, the method's name and the call to make, and returns its result."""
+Intercept = Callable[[str, str, Callable[..., Any], tuple[Any, ...], dict[str, Any]], Any]
+"""Receives the component's attribute, the method's name, the method and its arguments, and returns its result."""
 
 
 class _Wrapped:
@@ -37,7 +37,7 @@ class _Wrapped:
     @staticmethod
     def _method(attribute: str, component: Any, name: str, intercept: Intercept) -> Callable[..., Any]:
         def call(*args: Any, **kwargs: Any) -> Any:
-            return intercept(attribute, name, lambda: getattr(component, name)(*args, **kwargs))
+            return intercept(attribute, name, getattr(component, name), args, kwargs)
 
         return call
 

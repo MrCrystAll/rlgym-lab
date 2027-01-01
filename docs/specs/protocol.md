@@ -94,7 +94,7 @@ The user points to an **env factory** (`my_bot.env:build_env`, like RLGym-Learn'
 
 **Stopping it.** The server closes the process's stdin. The env finishes its step, ends its episode and says `bye`. It has 4 seconds, then it ends at once; the server kills it if it is still there. If the server crashes, stdin closes too. On Linux, the kernel also kills the env when the server dies.
 
-**What it loads.** The adapter is the one whose `state_type` is the class of the env's state, or one of its parents. If several match, none is used. Observers are the built-in `core.*` ones, unless the settings list others.
+**What it loads.** The adapter is the one whose `state_type` is the class of the env's state, or one of its parents. If several match, none is used. Observers are the built-in `core.*` ones, unless the settings list others; `core.control` is always added. Controllers are only those the settings list. One that can't be loaded is reported with `probe_disabled`, and the env starts without it.
 
 **Who chooses the actions.** RLGym needs an action for every agent at each step. The user can give an **action function** next to the env factory (`my_bot.env:choose_actions`). It receives the agents and their obs, `{agent: obs}`, and returns `{agent: action}`, in the format the env's action parser expects. Without one, the env can be reset, have its state set and be rendered, but `step` and `resume` answer `no_actions`. Policies will be another way to choose them, in a later phase.
 

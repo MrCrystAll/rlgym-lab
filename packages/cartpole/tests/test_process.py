@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from rlgym_lab.core.connection import CommandError, ServerConnection
 from rlgym_lab.core.env_launcher import EnvLauncher
+from rlgym_lab.core.env_process import ControllerChoice
 
 MY_BOT = """
 import random
@@ -79,3 +80,64 @@ def test_change_the_state_from_another_process(tmp_path: Path) -> None:
         assert server.command("set_state", {"state": jump["state"]})["state"] == jump["state"]
         with pytest.raises(CommandError, match=r"invalid_state: cart\.mass"):
             server.command("set_state", {"patch": {"cart": {"mass": -1.0}}})
+
+
+PLUGIN = """
+from rlgym_lab.core.controller import Controller
+
+class Right(Controller):
+    def on_engine_actions(self, ctx, engine_actions):
+        return dict.fromkeys(ctx.agents, 1)
+"""
+
+MANIFEST = """
+[plugin]
+id = "always-right"
+kind = "module"
+name = "Always right"
+
+[compat]
+core = ">=0.0.1"
+
+[[controllers]]
+id = "right"
+entry = "always_right:Right"
+"""
+
+
+def test_controller_from_a_plugin(tmp_path: Path) -> None:
+    (tmp_path / "my_bot.py").write_text(MY_BOT.replace("random.randint(0, 1)", "0"))
+    (tmp_path / "always_right").mkdir()
+    (tmp_path / "always_right" / "__init__.py").write_text(PLUGIN)
+    (tmp_path / "always_right" / "rlgym_lab.toml").write_text(MANIFEST)
+    info = tmp_path / "always_right-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: always-right\nVersion: 1.0\n")
+    (info / "entry_points.txt").write_text("[rlgym_lab.plugins]\nalways-right = always_right\n")
+    (info / "RECORD").write_text("always_right/__init__.py,,\nalways_right/rlgym_lab.toml,,\n")
+    controllers = [ControllerChoice("right", ["cart"]), ControllerChoice("missing")]
+    with (
+        ServerConnection("s-1") as server,
+        EnvLauncher(
+            server, "my_bot:build_env", tmp_path, "my_bot:choose_actions", ["core.actions"], controllers=controllers
+        ),
+    ):
+        server.command("step", timeout=30)
+        server.command("alter_state", {"patch": {"cart": {"x": 1.0}}})
+        server.command("step")
+        events: list[tuple[str, Any]] = []
+        while (event := server.receive(0.5)) is not None:
+            events.append((event.kind, event.payload))
+    disabled = [payload for kind, payload in events if kind == "probe_disabled"]
+    assert disabled == [{"probe": "missing", "error": "no installed plugin has this controller"}]
+    formats = [payload for kind, payload in events if kind == "channels"][-1]
+    assert formats["core.control"] == {"agents": "map<str,any>", "global": "map<str,any>"}
+    steps = [payload["channels"] for kind, payload in events if kind == "step"]
+    assert [set(step) for step in steps] == [{"core.actions"}] + [{"core.actions", "core.control"}] * 2
+    assert steps[1]["core.actions"]["agents"]["cart"] == {"action": 0, "engine_action": 1}
+    assert steps[1]["core.control"] == {
+        "agents": {"cart": {"engine_action": {"original": 0, "final": 1, "by": ["right"]}}}
+    }
+    altered = steps[2]["core.control"]["global"]["alter_state"]
+    assert (altered["final"]["cart"]["x"], altered["by"]) == (1.0, ["user"])
+    assert [payload for kind, payload in events if kind == "log"] == []

@@ -17,9 +17,12 @@ from rlgym.api.typing import (
     RewardType,
     StateType,
 )
+from rlgym_lab.core.agent_names import AgentNames
 from rlgym_lab.core.channel_formats import ChannelFormats
-from rlgym_lab.core.codec import StateCodec
+from rlgym_lab.core.codec import InvalidStateError, StateCodec
 from rlgym_lab.core.components import wrap_components
+from rlgym_lab.core.control import ALTER_STATE, ControllerRunner, snapshot_state
+from rlgym_lab.core.controller import Controller
 from rlgym_lab.core.env_types import read_env_types
 from rlgym_lab.core.observer import Collected, EndReason, EpisodeEnd, EpisodeStart, Observer, StartedBy, StepContext
 from rlgym_lab.core.plain import describe_type, to_plain
@@ -51,6 +54,8 @@ class LabEnv(
     :type codec: StateCodec | None
     :param run: the run's id.
     :type run: str
+    :param controller: what changes the env, if anything does. It can be made of several ones.
+    :type controller: Controller | None
     """
 
     def __init__(
@@ -62,6 +67,7 @@ class LabEnv(
         observers: Mapping[str, Observer] | None = None,
         codec: StateCodec[StateType, Any] | None = None,
         run: str = "run",
+        controller: Controller | None = None,
     ) -> None:
         # RLGym.__init__ is not called: it would build a second env out of the same components.
         self.env = env
@@ -69,7 +75,8 @@ class LabEnv(
         self._emit = emit
         self._observers = dict(observers or {})
         self._codec = codec
-        self._keys: dict[AgentID, str] = {}
+        self._names = AgentNames()
+        self._control = ControllerRunner(controller, env, self._names, codec, self._controller_failed)
         self._agents: list[str] = []
         self._episode = -1
         self._t = 0
@@ -104,7 +111,7 @@ class LabEnv(
     @property
     def agent_keys(self) -> dict[AgentID, str]:
         """The name of each agent in messages, by its id in the env."""
-        return {agent: self._key(agent) for agent in self.env.agents}
+        return {agent: self._names.key(agent) for agent in self.env.agents}
 
     @property
     def lab_position(self) -> dict[str, Any]:
@@ -152,6 +159,7 @@ class LabEnv(
         :return: the obs of each agent.
         :rtype: dict[AgentID, ObsType]
         """
+        self._control.begin(self._episode + 1, 0)
         obs = self.env.reset()
         self._end_episode(self._last_reason)
         self._start_episode("reset", None, obs)
@@ -167,6 +175,7 @@ class LabEnv(
         :return: the obs of each agent.
         :rtype: dict[AgentID, ObsType]
         """
+        self._control.begin(self._episode + 1, 0)
         self._jumping = True
         try:
             obs = self.env.set_state(desired_state)
@@ -177,8 +186,8 @@ class LabEnv(
         self._start_episode("set_state", origin, obs)
         return obs
 
-    def alter_state(self, desired_state: StateType) -> StateType:
-        """Change the world between two steps. The episode continues.
+    def alter_state(self, desired_state: StateType, by: str = "user") -> StateType:
+        """Change the world between two steps. The episode continues, and the next step records the change.
 
         Only the engine is told: the obs builder isn't called again, since it may remember its
         calls. So the agents act once more on the obs they already have, which is also the one
@@ -186,13 +195,26 @@ class LabEnv(
 
         :param desired_state: the state to put the engine in.
         :type desired_state: StateType
+        :param by: who asked for it, for ``core.control``.
+        :type by: str
         :return: the state the engine actually applied.
         :rtype: StateType
         :raises RuntimeError: if no episode is running.
+        :raises InvalidStateError: if it would add or remove agents. With a codec, the state from
+            before is put back.
         """
         if not self._running:
             raise RuntimeError("no episode is running, so there is nothing to alter")
-        self.env.transition_engine.set_state(desired_state, self.env.shared_info)
+        engine, agents = self.env.transition_engine, set(self.env.agents)
+        before = snapshot_state(self.env.state, self._codec)
+        engine.set_state(desired_state, self.env.shared_info)
+        if set(self.env.agents) != agents:
+            # Only the engine knows which agents a state has, so this can't be checked first.
+            if self._codec is not None:
+                engine.set_state(self._codec.load(before), self.env.shared_info)
+            raise InvalidStateError(["alter_state can't add or remove agents, only set_state can"])
+        after = snapshot_state(self.env.state, self._codec)
+        self._control.changes.add(ALTER_STATE, None, before, after, [by])
         return self.env.state
 
     def step(
@@ -214,6 +236,7 @@ class LabEnv(
                 _log.warning("the env is stepped outside an episode: this is not recorded until it is reset")
             return self.env.step(actions)
         self._engine_actions = None
+        self._control.begin(self._episode, self._t + 1)
         obs, rewards, terminated, truncated = self.env.step(actions)
         self._t += 1
         done: EndReason = "truncated" if any(truncated.values()) else "stopped"
@@ -234,18 +257,25 @@ class LabEnv(
         for channel in list(self._observers):
             self._call(channel, lambda observer: observer.close())
         self._observers.clear()
+        self._control.close()
         self.env.close()
 
-    def _intercept(self, component: str, method: str, call: Callable[[], Any]) -> Any:
+    def _intercept(
+        self, component: str, method: str, function: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> Any:
         if self._jumping and (component, method) == ("obs_builder", "build_obs"):
             # A jump starts an episode, but RLGym.set_state doesn't reset the components: a time
             # limit would keep counting. This is the moment reset() does it, before the obs.
             self._jumping = False
             self._reset_components()
-        result = call()
-        if (component, method) == ("action_parser", "parse_actions"):
-            self._engine_actions = result
-        return result
+        if (component, method) == ("transition_engine", "step"):
+            function = partial(self._step_engine, function)
+        return self._control.call(component, method, function, args, kwargs)
+
+    def _step_engine(self, step: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        """Step the engine, and remember what it received: controllers may have changed it."""
+        self._engine_actions = args[0] if args else kwargs.get("actions")
+        return step(*args, **kwargs)
 
     def _reset_components(self) -> None:
         env = self.env
@@ -261,7 +291,7 @@ class LabEnv(
         self._running = True
         self._last_reason = "stopped"
         self._engine_actions = None  # some envs step once inside reset()
-        self._agents = [self._key(agent) for agent in self.env.agents]
+        self._agents = [self._names.key(agent) for agent in self.env.agents]
         start = EpisodeStart(self.run, self._episode, started_by, continues_from, list(self._agents))
         self._emit("episode_start", asdict(start))
         for channel in list(self._observers):
@@ -278,7 +308,7 @@ class LabEnv(
         self._emit("episode_end", asdict(end))
 
     def _update_agents(self) -> None:
-        before, self._agents = self._agents, [self._key(agent) for agent in self.env.agents]
+        before, self._agents = self._agents, [self._names.key(agent) for agent in self.env.agents]
         position = {"run": self.run, "episode": self._episode, "t": self._t}
         for agent in self._agents:
             if agent not in before:
@@ -295,12 +325,13 @@ class LabEnv(
         terminated: dict[AgentID, bool] | None,
         truncated: dict[AgentID, bool] | None,
     ) -> None:
+        changes = self._control.take_changes()
         step = StepContext(
             run=self.run,
             episode=self._episode,
             t=self._t,
             agents=list(self._agents),
-            agent_ids={self._key(agent): agent for agent in self.env.agents},
+            agent_ids={self._names.key(agent): agent for agent in self.env.agents},
             state=self.env.state,
             codec=self._codec,
             obs=self._by_key(obs) or {},
@@ -310,6 +341,7 @@ class LabEnv(
             terminated=self._by_key(terminated),
             truncated=self._by_key(truncated),
             shared_info=self.env.shared_info,
+            control={"agents": changes.agents, "global": changes.shared} if changes else None,
         )
         channels: dict[str, Any] = {}
         for channel in list(self._observers):
@@ -353,19 +385,11 @@ class LabEnv(
             self._emit("probe_disabled", {"probe": channel, "error": f"{type(error).__name__}: {error}"})
             return None
 
-    def _key(self, agent: AgentID) -> str:
-        """The name of an agent in messages. RLGym allows ids that aren't text."""
-        if agent not in self._keys:
-            name = key = str(agent)
-            number = 2
-            while key in self._keys.values():  # such as 1 and "1"
-                key = f"{name}-{number}"
-                number += 1
-            self._keys[agent] = key
-        return self._keys[agent]
+    def _controller_failed(self, id: str, error: Exception) -> None:
+        self._emit("probe_disabled", {"probe": id, "error": f"{type(error).__name__}: {error}"})
 
     def _by_key(self, values: Mapping[AgentID, Any] | None) -> dict[str, Any] | None:
-        return None if values is None else {self._key(agent): value for agent, value in values.items()}
+        return None if values is None else self._names.by_key(values)
 
 
 def _parts(collected: Any, step: StepContext) -> dict[str, dict[str, Any]]:

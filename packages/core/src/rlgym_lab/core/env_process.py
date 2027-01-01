@@ -14,12 +14,13 @@ import sys
 import threading
 import traceback
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
-from typing import Any
+from dataclasses import asdict, dataclass, field
+from typing import Any, TypeVar
 
 from rlgym.api import RLGym
 from rlgym_lab.core.codec import InvalidStateError, StateCodec, merge_patch
 from rlgym_lab.core.connection import Address, CommandError, EnvConnection
+from rlgym_lab.core.controller import Controller, ControllerChain, NamedController
 from rlgym_lab.core.discovery import Plugin, discover_plugins
 from rlgym_lab.core.hello import describe_env
 from rlgym_lab.core.lab_env import LabEnv
@@ -32,10 +33,27 @@ _log = logging.getLogger("rlgym_lab.core.env_process")  # __name__ is "__main__"
 STOP_LIMIT = 4.0
 """How long the process has to end by itself once its stdin closes, in seconds."""
 
+CONTROL_CHANNEL = "core.control"
+"""The channel that can't be turned off, because it tells what changed the env."""
+
+ProbeT = TypeVar("ProbeT")
+
 _IDLE = 0.1  # how often a paused env looks whether it has to stop, in seconds
 
 ChooseActions = Callable[[dict[Any, Any]], dict[Any, Any]]
 """The user's action function: it gets the obs of each agent, and returns the action of each agent."""
+
+
+@dataclass(frozen=True)
+class ControllerChoice:
+    """A controller the user added to the sandbox.
+
+    :param id: its id.
+    :param agents: the names of the agents it may change, or None for all.
+    """
+
+    id: str
+    agents: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +76,8 @@ class EnvSettings:
     :type env: int
     :param run: the run's id.
     :type run: str
+    :param controllers: the controllers, in the order they act.
+    :type controllers: list[ControllerChoice]
     """
 
     parent: int
@@ -68,6 +88,7 @@ class EnvSettings:
     observers: list[str] | None = None
     env: int = 0
     run: str = "run"
+    controllers: list[ControllerChoice] = field(default_factory=list[ControllerChoice])
 
     def to_line(self) -> bytes:
         """Write the settings as the line the process reads.
@@ -88,7 +109,8 @@ class EnvSettings:
         """
         fields: dict[str, Any] = json.loads(line)
         address = Address(**fields.pop("address"))
-        return cls(address=address, **fields)
+        controllers = [ControllerChoice(**choice) for choice in fields.pop("controllers", [])]
+        return cls(address=address, controllers=controllers, **fields)
 
 
 class StartError(Exception):
@@ -194,18 +216,54 @@ def load_observers(ids: list[str] | None, plugins: list[Plugin]) -> tuple[dict[s
         if plugin.manifest is not None and not plugin.reasons
         for observer in plugin.manifest.observers
     }
-    observers: dict[str, Observer] = {}
+    if ids is None:
+        ids = [id for id in entries if id.startswith("core.")]
+    elif CONTROL_CHANNEL in entries and CONTROL_CHANNEL not in ids:
+        ids = [*ids, CONTROL_CHANNEL]  # what changed the env is always recorded
+    return _load_probes("observer", Observer, ids, entries)
+
+
+def load_controllers(
+    choices: list[ControllerChoice], plugins: list[Plugin]
+) -> tuple[list[NamedController], dict[str, str]]:
+    """Load controllers from the installed plugins.
+
+    :param choices: the controllers, in the order they act.
+    :type choices: list[ControllerChoice]
+    :param plugins: the installed plugins.
+    :type plugins: list[Plugin]
+    :return: the controllers, in the same order, and why the others couldn't be loaded.
+    :rtype: tuple[list[NamedController], dict[str, str]]
+    """
+    entries = {
+        controller.id: controller.entry
+        for plugin in plugins
+        if plugin.manifest is not None and not plugin.reasons
+        for controller in plugin.manifest.controllers
+    }
+    agents = {choice.id: choice.agents for choice in choices}
+    loaded, failed = _load_probes("controller", Controller, list(agents), entries)
+    return [NamedController(id, controller, agents[id]) for id, controller in loaded.items()], failed
+
+
+def _load_probes(
+    what: str, kind: type[ProbeT], ids: list[str], entries: dict[str, str]
+) -> tuple[dict[str, ProbeT], dict[str, str]]:
+    probes: dict[str, ProbeT] = {}
     failed: dict[str, str] = {}
-    for id in ids if ids is not None else [id for id in entries if id.startswith("core.")]:
+    for id in ids:
         if id not in entries:
-            failed[id] = "no installed plugin has this observer"
+            failed[id] = f"no installed plugin has this {what}"
             continue
         try:
-            observers[id] = pkgutil.resolve_name(entries[id])()
+            probe = pkgutil.resolve_name(entries[id])()
+            if not isinstance(probe, kind):
+                raise TypeError(f"{entries[id]} is not a {kind.__name__}")
+            probes[id] = probe
         except Exception as error:
             _log.exception("%s can't be loaded", id)
             failed[id] = f"{type(error).__name__}: {error}"
-    return observers, failed
+    return probes, failed
 
 
 class EnvRunner:
@@ -312,12 +370,10 @@ class EnvRunner:
         if not self._env.lab_position["running"]:
             raise CommandError("no_episode", "no episode is running, so there is nothing to alter")
         desired = self._read_state(codec, state, patch)
-        before, agents = codec.dump(self._env.state), list(self._env.agents)
-        self._env.alter_state(desired)
-        if set(self._env.agents) != set(agents):
-            # Only the engine knows which agents a state has, so this can't be checked first.
-            self._env.alter_state(codec.load(before))
-            raise CommandError("invalid_state", "alter_state can't add or remove agents, only set_state can")
+        try:
+            self._env.alter_state(desired)
+        except InvalidStateError as error:
+            raise CommandError("invalid_state", str(error)) from error
         return {"state": codec.dump(self._env.state)}
 
     def _get_codec(self) -> StateCodec[Any, Any]:
@@ -372,7 +428,11 @@ def run_env(settings: EnvSettings, connection: EnvConnection) -> None:
     adapter = find_adapter(user_env.state, plugins)
     codec = None if adapter is None else _load_codec(adapter)
     observers, failed = load_observers(settings.observers, plugins)
-    env = LabEnv(user_env, connection.send, observers, codec, settings.run)
+    controllers, not_loaded = load_controllers(settings.controllers, plugins)
+    failed.update(not_loaded)
+    env = LabEnv(
+        user_env, connection.send, observers, codec, settings.run, ControllerChain(controllers) if controllers else None
+    )
     try:
         connection.send("hello", describe_env(env, codec, adapter.distribution if adapter and codec else None))
         for id, error in failed.items():

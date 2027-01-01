@@ -94,12 +94,14 @@ class StepContext:
     :param state: the env's state after the step. The engine may change it at the next one.
     :param codec: what turns the state into plain data, or None if the env has no codec.
     :param obs: the obs built from this state.
-    :param actions: what the policy chose.
-    :param engine_actions: what the action parser made of it.
+    :param actions: what the policy chose, before any controller.
+    :param engine_actions: what the engine received.
     :param rewards: the rewards, in whatever format the env uses.
     :param terminated: whether each agent's episode reached its end.
     :param truncated: whether each agent's episode was cut short.
     :param shared_info: the env's shared info.
+    :param control: what controllers changed in this step, under ``agents`` and ``global``, and what
+        ``alter_state`` changed just before it. None if nothing was changed.
     """
 
     run: str
@@ -116,6 +118,7 @@ class StepContext:
     terminated: dict[str, bool] | None
     truncated: dict[str, bool] | None
     shared_info: dict[str, Any]
+    control: dict[str, dict[str, Any]] | None = None
 
 
 class Observer:

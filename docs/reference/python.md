@@ -24,6 +24,12 @@ Generated from the docstrings. It grows with the core.
 
 ::: rlgym_lab.core.env_types
 
+::: rlgym_lab.core.controller
+
+::: rlgym_lab.core.control
+
+::: rlgym_lab.core.agent_names
+
 ::: rlgym_lab.core.lab_env
 
 ::: rlgym_lab.core.components

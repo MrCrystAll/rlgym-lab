@@ -66,7 +66,7 @@ What an env says once it is ready. This env has no converters.
     "core.done":              {"agents": {"terminated": "bool", "truncated": "bool"}},
     "core.reward_components": {"agents": "map<str,float64>"},
     "core.shared_info":       {"global": "map<str,any>"},
-    "core.control":           {"agents": "map<str,modification>"},
+    "core.control":           {"agents": "map<str,any>"},
     "touch-tracker": {
       "agents": {"touched": "bool", "hit_force": "float64"},
       "global": {"ball_speed": "float64"}
@@ -75,7 +75,7 @@ What an env says once it is ready. This env has no converters.
 }
 ```
 
-`core.control` is listed because a controller (the human player) is loaded.
+`core.control` is listed because a controller (the human player) changed something.
 
 ## 4. `episode_start`
 
@@ -202,13 +202,14 @@ A command that fails:
 
 ## 8. Settings of an env process
 
-One line on its stdin. `actions` is `null` without an action function, and `observers` is `null` for the built-in ones.
+One line on its stdin. `actions` is `null` without an action function, and `observers` is `null` for the built-in ones. `controllers` are in the order they act, and their `agents` is `null` for all.
 
 ```json
 {"parent": 18244,
  "address": {"events": "tcp://127.0.0.1:51240", "commands": "tcp://127.0.0.1:51241", "password": "Zk9…"},
  "session": "s-1734", "factory": "my_bot.env:build_env", "actions": "my_bot.env:choose_actions",
- "observers": ["core.state", "core.obs", "touch-tracker"], "env": 0, "run": "r-20261220-01"}
+ "observers": ["core.state", "core.obs", "touch-tracker"], "env": 0, "run": "r-20261220-01",
+ "controllers": [{"id": "human-player", "agents": ["orange-0"]}, {"id": "input-lag", "agents": null}]}
 ```
 
 `parent` is the process id of the server.
