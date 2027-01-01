@@ -23,6 +23,16 @@ Agents are named by their text keys everywhere in the context, except in `shared
 
 The built-in `core.*` channels are written using only this context. If one of them can't be, the API is missing something.
 
+### Names of the agents
+
+For RLGym, an agent's id can be any hashable object, but messages and recordings need text:
+
+- **The id's own text** is its name: `blue-0`, `3`, `('blue', 0)`.
+- **An id without a usable text gets a number**: `agent-0`, `agent-1`, in the order the agents are first seen. This is the case of an object without a `__str__`, even inside a tuple, since Python's text for it changes at every run.
+- Two agents never share a name: the second one gets a suffix, such as `1-2`.
+- The env always gets its own ids back.
+- Like RLGym, the lab recognizes an agent by `==` and `hash`. New ids that aren't equal to the previous ones are new agents, with new names.
+
 ## Rules for *collect*
 
 - Return **plain values only**: numbers, bools, strings, numpy arrays, nested dicts / lists of those. Anything complex goes through a codec.
