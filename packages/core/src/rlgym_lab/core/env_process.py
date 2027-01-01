@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from rlgym.api import RLGym
-from rlgym_lab.core.codec import StateCodec
+from rlgym_lab.core.codec import InvalidStateError, StateCodec, merge_patch
 from rlgym_lab.core.connection import Address, CommandError, EnvConnection
 from rlgym_lab.core.discovery import Plugin, discover_plugins
 from rlgym_lab.core.hello import describe_env
@@ -217,6 +217,8 @@ class EnvRunner:
     :type connection: EnvConnection
     :param choose_actions: the user's action function, if there is one.
     :type choose_actions: ChooseActions | None
+    :param codec: the codec of the env's state, if there is one.
+    :type codec: StateCodec | None
     """
 
     def __init__(
@@ -224,19 +226,23 @@ class EnvRunner:
         env: LabEnv[Any, Any, Any, Any, Any, Any, Any, Any],
         connection: EnvConnection,
         choose_actions: ChooseActions | None = None,
+        codec: StateCodec[Any, Any] | None = None,
     ) -> None:
         self._env = env
         self._connection = connection
         self._choose_actions = choose_actions
+        self._codec = codec
         self._obs: dict[Any, Any] = {}
         self._playing = False
         self._stopped = threading.Event()
-        self._commands: dict[str, Callable[..., None]] = {
+        self._commands: dict[str, Callable[..., dict[str, Any] | None]] = {
             "ping": self._ping,
             "reset": self._reset,
             "step": self._step,
             "pause": self._pause,
             "resume": self._resume,
+            "set_state": self._set_state,
+            "alter_state": self._alter_state,
         }
 
     def stop(self) -> None:
@@ -265,14 +271,14 @@ class EnvRunner:
                 inspect.signature(function).bind(**command.payload)
             except TypeError as error:
                 raise CommandError("invalid_argument", f"{command.kind}: {error}") from error
-            function(**command.payload)
+            result = function(**command.payload) or {}
         except CommandError as error:
             self._connection.fail(command, error.code, error.message)
         except Exception as error:
             _log.exception("%s failed", command.kind)
             self._connection.fail(command, "env_error", f"{type(error).__name__}: {error}")
         else:
-            self._connection.reply(command, {**self._env.lab_position, "playing": self._playing})
+            self._connection.reply(command, {**self._env.lab_position, "playing": self._playing, **result})
 
     def _ping(self) -> None:
         pass
@@ -295,6 +301,40 @@ class EnvRunner:
             if self._stopped.is_set():
                 break
             self._advance()
+
+    def _set_state(self, state: Any = None, patch: Any = None) -> dict[str, Any]:
+        codec = self._get_codec()
+        self._obs = self._env.set_state(self._read_state(codec, state, patch))
+        return {"state": codec.dump(self._env.state)}
+
+    def _alter_state(self, state: Any = None, patch: Any = None) -> dict[str, Any]:
+        codec = self._get_codec()
+        if not self._env.lab_position["running"]:
+            raise CommandError("no_episode", "no episode is running, so there is nothing to alter")
+        desired = self._read_state(codec, state, patch)
+        before, agents = codec.dump(self._env.state), list(self._env.agents)
+        self._env.alter_state(desired)
+        if set(self._env.agents) != set(agents):
+            # Only the engine knows which agents a state has, so this can't be checked first.
+            self._env.alter_state(codec.load(before))
+            raise CommandError("invalid_state", "alter_state can't add or remove agents, only set_state can")
+        return {"state": codec.dump(self._env.state)}
+
+    def _get_codec(self) -> StateCodec[Any, Any]:
+        if self._codec is None:
+            raise CommandError("no_codec", "this env has no adapter for its state, so the state can't be changed")
+        return self._codec
+
+    def _read_state(self, codec: StateCodec[Any, Any], state: Any, patch: Any) -> Any:
+        """Read the state a command asks for: a whole one, or changes to the current one."""
+        if (state is None) == (patch is None):
+            raise CommandError("invalid_argument", "give either state or patch")
+        if not isinstance(patch if state is None else state, dict):
+            raise CommandError("invalid_argument", "state and patch are objects, with the fields of the state")
+        try:
+            return codec.load(merge_patch(codec.dump(self._env.state), patch) if state is None else state)
+        except InvalidStateError as error:
+            raise CommandError("invalid_state", str(error)) from error
 
     def _check_actions(self) -> None:
         if self._choose_actions is None:
@@ -337,7 +377,7 @@ def run_env(settings: EnvSettings, connection: EnvConnection) -> None:
         connection.send("hello", describe_env(env, codec, adapter.distribution if adapter and codec else None))
         for id, error in failed.items():
             connection.send("probe_disabled", {"probe": id, "error": error})
-        runner = EnvRunner(env, connection, choose_actions)
+        runner = EnvRunner(env, connection, choose_actions, codec)
         if not stopped.is_set():  # it may have been asked to stop while the env was being built
             runner.run()
     finally:
