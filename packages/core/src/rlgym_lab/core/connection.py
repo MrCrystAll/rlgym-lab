@@ -14,7 +14,7 @@ import time
 import weakref
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import Any, Literal
+from typing import Any
 
 import zmq
 from rlgym_lab.core.messages import Message, MessageWriter
@@ -28,10 +28,6 @@ _USER = "rlgym-lab"
 # gigabytes of memory with images as obs.
 _WAITING = 100
 _RETRY = 0.01
-
-ErrorCode = Literal[
-    "not_allowed_in_mode", "unknown_agent", "unknown_controller", "invalid_state", "no_actions", "timeout"
-]
 
 
 class CommandError(Exception):
@@ -177,13 +173,13 @@ class EnvConnection:
         """
         self._answer({"id": command.seq, "ok": True, "result": result})
 
-    def fail(self, command: Message, code: ErrorCode, message: str) -> None:
+    def fail(self, command: Message, code: str, message: str) -> None:
         """Say that a command failed.
 
         :param command: the command.
         :type command: Message
-        :param code: the code of the error.
-        :type code: ErrorCode
+        :param code: one of the codes of the protocol, such as ``invalid_state``.
+        :type code: str
         :param message: what is wrong, in words the user can read.
         :type message: str
         """
@@ -192,9 +188,11 @@ class EnvConnection:
     def _answer(self, payload: dict[str, Any]) -> None:
         self._commands.send_multipart(self._replies_out.write("reply", payload)[1])
 
-    def close(self, timeout: float = 5) -> None:
+    def close(self, error: str | None = None, timeout: float = 5) -> None:
         """Say ``bye`` and close, once the server has what was sent.
 
+        :param error: why the env stops, if something went wrong.
+        :type error: str | None
         :param timeout: how long to wait for that, in seconds.
         :type timeout: float
         """
@@ -202,7 +200,7 @@ class EnvConnection:
             return
         self._events.sndtimeo = int(timeout * 1000)
         try:
-            self.send("bye", {})
+            self.send("bye", {"error": error})
         except zmq.Again:
             _log.warning("the server stopped reading: the last events are lost")
         for socket in self._sockets:
