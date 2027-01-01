@@ -107,6 +107,11 @@ class LabEnv(
         return {agent: self._key(agent) for agent in self.env.agents}
 
     @property
+    def lab_position(self) -> dict[str, Any]:
+        """Where the env is: ``episode``, ``t``, and ``running``, which is False once the episode is over."""
+        return {"episode": self._episode, "t": self._t, "running": self._running}
+
+    @property
     def state(self) -> StateType:
         """The state of the env."""
         return self.env.state

@@ -33,7 +33,8 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 | `agent_joined` / `agent_left` | when the env itself changes its agents |
 | `alert` | observer id, step, level, message |
 | `probe_disabled` | probe id + error |
-| `log`, `bye` | |
+| `log` | level, message, details (Python's traceback, or null). A warning or error of the lab, or an error in the user's code. It can come before `hello` |
+| `bye` | error: why the env process stops, or null after a normal stop. Always the last event |
 
 A space is sent as the env gives it. One that isn't [plain](observers.md) is `null`, with a warning. Many engines only know their agents after a reset, so the env is reset once before `hello`.
 
@@ -49,13 +50,28 @@ A space is sent as the env gives it. One that isn't [plain](observers.md) is `nu
 | `record` | on / off |
 | `ping` | |
 
+`ping`, `reset`, `step`, `pause` and `resume` reply with where the env is: `{episode, t, running, playing}`. `running` is false once the episode is over, and the next step then starts a new one. `playing` is true between `resume` and `pause`. Before the first reset, `episode` is -1.
+
+`step` takes `n`, 1 by default, and replies once the steps are done. Other commands wait until then, so use `resume` for anything that must be paused.
+
 `set_state` and `alter_state` reply with the state the engine actually applied.
 
 In the envelope of a command, `kind` is its name; the payload holds its arguments.
 
 The reply has the kind `reply` and the payload `{id, ok, result | error}`. `id` is the `seq` of the command, and `error` is `{code, message}`, where `message` is for the user. [Examples](data-formats.md#7-commands-and-replies)
 
-Error codes: `not_allowed_in_mode`, `unknown_agent`, `unknown_controller`, `invalid_state`, `no_actions`, `timeout`.
+| Error code | Meaning |
+|---|---|
+| `unknown_command` | the env doesn't know this command |
+| `invalid_argument` | an argument is missing, unknown or has a wrong value |
+| `not_allowed_in_mode` | not in the sandbox |
+| `unknown_agent`, `unknown_controller` | there is none with this name |
+| `invalid_state` | the state doesn't fit the codec |
+| `no_actions` | the env has no action function |
+| `env_error` | the user's code raised an error. A `log` event has the traceback |
+| `timeout` | no reply in time |
+
+When the user's code fails while the env is playing, no command waits for a reply: the env is paused and sends a `log` event.
 
 The server answers `timeout` itself, when the env isn't connected or doesn't reply in time. The env may still carry out the command later; its late reply is ignored.
 
@@ -64,6 +80,12 @@ The server answers `timeout` itself, when the env isn't connected or doesn't rep
 ## Starting a sandbox
 
 The user points to an **env factory** (`my_bot.env:build_env`, like RLGym-Learn's build function). The server runs it in a child process with the chosen interpreter.
+
+**Starting the process.** The server runs `python -m rlgym_lab.core.env_process` in the folder of the user's project, and writes [its settings](data-formats.md#8-settings-of-an-env-process) to its stdin, as one line of JSON. They hold the password, so they are never given as arguments, which other programs can read. The first event then says how it went: `hello` when the env is ready, or `bye` with the error, possibly after some `log` events. An env that can't connect ends with exit code 1.
+
+**Stopping it.** The server closes the process's stdin. The env finishes its step, ends its episode and says `bye`. It has 4 seconds, then it ends at once; the server kills it if it is still there. If the server crashes, stdin closes too. On Linux, the kernel also kills the env when the server dies.
+
+**What it loads.** The adapter is the one whose `state_type` is the class of the env's state, or one of its parents. If several match, none is used. Observers are the built-in `core.*` ones, unless the settings list others.
 
 **Who chooses the actions.** RLGym needs an action for every agent at each step. The user can give an **action function** next to the env factory (`my_bot.env:choose_actions`). It receives the agents and their obs, `{agent: obs}`, and returns `{agent: action}`, in the format the env's action parser expects. Without one, the env can be reset, have its state set and be rendered, but `step` and `resume` answer `no_actions`. Policies will be another way to choose them, in a later phase.
 
