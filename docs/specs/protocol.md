@@ -25,7 +25,7 @@ Env process  ◀── events → · ← commands (ZMQ) ──▶  Debugger serv
 
 | Kind | Payload |
 |---|---|
-| `hello` | versions of the core, rlgym and the adapter, state codec, agents, obs and action space of each agent, `env.*` capabilities, converters available (id, version, type, reversible or not). [Example](data-formats.md#2-hello) |
+| `hello` | versions of the core, `rlgym-api` and the adapter, state codec, agents, obs and action space of each agent, `env.*` capabilities, converters available (id, version, type, reversible or not). [Example](data-formats.md#2-hello) |
 | `channels` | name + format of each channel; sent before the first step, and again when a new one appears or a [format](observers.md#formats) gets more precise or was wrong. A converted value's format is `converter:<id>@<version>` |
 | `episode_start` | run, episode, started by (`reset` / `set_state`), continues from, agents |
 | `step` | identity + channels |

@@ -47,7 +47,7 @@ def test_hello() -> None:
     hello = describe_env(make_env(Component(), Component()), codec_from_dataclass(State, "test/state", 3), "rlgym-lab")
     assert hello == {
         "rlgym_lab": version("rlgym-lab"),
-        "rlgym": hello["rlgym"],
+        "rlgym_api": version("rlgym-api"),
         "adapter": {"name": "rlgym-lab", "version": version("rlgym-lab")},
         "state_codec": "test/state@3",
         "agents": ["0", "('orange', 0)"],
@@ -58,7 +58,6 @@ def test_hello() -> None:
         "capabilities": ["env.multi_agent", "env.state_codec@3", "env.renderer"],
         "converters": [],
     }
-    assert hello["rlgym"].startswith("2.")
     assert unpack(pack(hello)) == json.loads(json.dumps(hello)) == hello
 
 

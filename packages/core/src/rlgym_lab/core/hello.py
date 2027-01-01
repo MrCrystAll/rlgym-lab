@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from typing import Any
 
 from rlgym_lab.core.codec import StateCodec
@@ -40,7 +40,7 @@ def describe_env(
         capabilities.append("env.renderer")
     return {
         "rlgym_lab": version("rlgym-lab"),
-        "rlgym": _rlgym_version(),
+        "rlgym_api": version("rlgym-api"),  # it has the RLGym class. The rlgym package may not be installed
         "adapter": None if adapter is None else {"name": adapter, "version": version(adapter)},
         "state_codec": None if codec is None else f"{codec.id}@{codec.version}",
         "agents": list(agents.values()),
@@ -51,13 +51,6 @@ def describe_env(
         "capabilities": capabilities,
         "converters": [],
     }
-
-
-def _rlgym_version() -> str:
-    try:
-        return version("rlgym")
-    except PackageNotFoundError:  # only its API is installed
-        return version("rlgym-api")
 
 
 def _spaces(kind: str, space_of: Callable[[Any], Any], agents: dict[Any, str]) -> dict[str, Any]:

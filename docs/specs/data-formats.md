@@ -37,7 +37,7 @@ The first event of an env. This env has no converters.
   "v": 0, "kind": "hello", "session": "s-1734", "env": 0, "seq": 0, "time": 1766225000.870,
   "payload": {
     "rlgym_lab": "0.1.0",
-    "rlgym": "2.0.1",
+    "rlgym_api": "2.0.0",
     "adapter": {"name": "rlgym-lab-rocket-league", "version": "0.1.0"},
     "state_codec": "rocket-league/gamestate@1",
     "agents": ["blue-0", "orange-0"],
