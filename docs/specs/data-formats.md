@@ -28,7 +28,32 @@ In messages and recordings, `shared` is called `global`:
 }
 ```
 
-## 2. `channels` event (before the first step, then again whenever a channel appears or its format gets more precise)
+## 2. `hello`
+
+The first event of an env. This env has no converters.
+
+```json
+{
+  "v": 0, "kind": "hello", "session": "s-1734", "env": 0, "seq": 0, "time": 1766225000.870,
+  "payload": {
+    "rlgym_lab": "0.1.0",
+    "rlgym": "2.0.1",
+    "adapter": {"name": "rlgym-lab-rocket-league", "version": "0.1.0"},
+    "state_codec": "rocket-league/gamestate@1",
+    "agents": ["blue-0", "orange-0"],
+    "spaces": {
+      "obs":    {"blue-0": ["real", 92], "orange-0": ["real", 92]},
+      "action": {"blue-0": ["discrete", 90], "orange-0": ["discrete", 90]}
+    },
+    "capabilities": ["env.multi_agent", "env.state_codec@1", "env.renderer"],
+    "converters": []
+  }
+}
+```
+
+`adapter` and `state_codec` are `null` for an env that has none.
+
+## 3. `channels` event (before the first step, then again whenever a channel appears or its format gets more precise)
 
 ```json
 {
@@ -52,7 +77,7 @@ In messages and recordings, `shared` is called `global`:
 
 `core.control` is listed because a controller (the human player) is loaded.
 
-## 3. `episode_start`
+## 4. `episode_start`
 
 ```json
 {
@@ -67,7 +92,7 @@ In messages and recordings, `shared` is called `global`:
 
 After a set_state: `"started_by": "set_state"`, `"continues_from": {"episode": 6, "t": 240}`. A `step` with `t = 0` follows, with the initial state and obs.
 
-## 4. `step`
+## 5. `step`
 
 ```json
 {
@@ -109,7 +134,7 @@ After a set_state: `"started_by": "set_state"`, `"continues_from": {"episode": 6
 
 Orange's policy `action` is `null` because the human player supplied the engine action directly, skipping the action parser for that agent. The recorder saves `payload` as it is.
 
-## 5. `episode_end` and `alert`
+## 6. `episode_end` and `alert`
 
 ```json
 {"v": 0, "kind": "episode_end", "session": "s-1734", "env": 0, "seq": 1503, "time": 1766225019.880,
@@ -123,7 +148,29 @@ Orange's policy `action` is `null` because the human player supplied the engine 
              "message": "NaN in core.obs for blue-0 (index 41)"}}
 ```
 
-## 6. What *process* publishes
+## 7. Commands and replies
+
+The server moves the ball up, and the env replies with the state the engine applied:
+
+```json
+{"v": 0, "kind": "set_state", "session": "s-1734", "env": 0, "seq": 4, "time": 1766225020.100,
+ "payload": {"state": {"...": "codec output"}}}
+```
+
+```json
+{"v": 0, "kind": "reply", "session": "s-1734", "env": 0, "seq": 4, "time": 1766225020.104,
+ "payload": {"id": 4, "ok": true, "result": {"state": {"...": "codec output"}}}}
+```
+
+A command that fails:
+
+```json
+{"v": 0, "kind": "reply", "session": "s-1734", "env": 0, "seq": 5, "time": 1766225021.310,
+ "payload": {"id": 5, "ok": false,
+             "error": {"code": "no_actions", "message": "This env has no action function, so it can't step."}}}
+```
+
+## 8. What *process* publishes
 
 The touch tracker reads `channels["touch-tracker"]`, updates its counts (reset on `episode_start`), and publishes on `plugins/touch-tracker/live`:
 
@@ -133,7 +180,7 @@ The touch tracker reads `channels["touch-tracker"]`, updates its counts (reset o
 
 The returns processor adds up each agent's rewards over the episode. It publishes on `core/returns`, e.g. `{"returns": {"blue-0": 4.81, "orange-0": 0.0}}`, and saves the final values with the episode. It runs here because `core.rewards` is announced as `float64`. When rewards are not one number per agent, it is off and the UI says why; a plugin can summarise other reward types and publish on its own topic.
 
-## 7. WebSocket
+## 9. WebSocket
 
 ```json
 {"op": "subscribe", "topic": "plugins/touch-tracker/live", "max_hz": 10}
@@ -152,7 +199,7 @@ Raw steps for debugging views, filtered to the channels needed:
  "fields": ["channels.core.rewards", "channels.touch-tracker"]}
 ```
 
-## 8. REST
+## 10. REST
 
 - `GET /plugins/touch-tracker/episodes/7`: the tracker's full per-step results.
 - `GET /episodes/7/steps?from=100&to=140&fields=channels.core.state`: recorded records.
